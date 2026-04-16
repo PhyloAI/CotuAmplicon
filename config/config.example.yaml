@@ -1,0 +1,22 @@
+# Example configuration for CotuAmplicon
+
+project:
+  name: demo_project
+
+divide:
+  adapter: 14
+  barcode_mode: "5*2"
+  strict_barcode: false
+  barcode_required: false
+  max_primer_mismatch: 4
+  search_window_extra: 8
+
+cluster:
+  identity: 0.97
+  strand: both
+  minsize: 5
+  topn: 1
+
+curation:
+  min_length: 80
+  max_n_fraction: 0.05

@@ -1,0 +1,16 @@
+Files included in this upload package:
+
+README.md
+Initial-project-structure.md
+envs/cotu_amplicon.yml
+config/config.example.yaml
+workflow/run_pipeline.sh
+workflow/00_check_env.sh
+workflow/01_qc.sh
+workflow/02_merge.sh
+workflow/03_trim.sh
+scripts/divide_amplicons.py
+scripts/trim_reads.py
+scripts/consensus_pick.py
+scripts/curation_flags.py
+docs/04_step_by_step.md
