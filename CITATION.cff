@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+message: "If you use CotuAmplicon, please cite the repository and the associated method/application papers."
+title: "CotuAmplicon"
+type: software
+version: "0.1.0"
+date-released: 2026-04-16
+abstract: >
+  CotuAmplicon is a Linux-first workflow for processing tagged Illumina
+  paired-end amplicon data under the Cotu framework, from raw reads to
+  structured barcode/primer-aware outputs, consensus sequence candidates,
+  and review-oriented diagnostic tables.
+authors:
+  - family-names: "Liu"
+    given-names: "Bin-Bin"
+  - family-names: "Xu"
+    given-names: "Chao"
+repository-code: "https://github.com/PhyloAI/CotuAmplicon"
+license: "MIT"
+keywords:
+  - amplicon sequencing
+  - Illumina
+  - barcode
+  - consensus
+  - Linux workflow
+  - Cotu
+preferred-citation:
+  type: software
+  title: "CotuAmplicon"
+  authors:
+    - family-names: "Liu"
+      given-names: "Bin-Bin"
+    - family-names: "Xu"
+      given-names: "Chao"
+  version: "0.1.0"
+  date-released: 2026-04-16
