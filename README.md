@@ -40,10 +40,6 @@ If enabled, require consistency between 5' and 3' barcode signals.
 If enabled, reads lacking a valid barcode are treated as failures.
 If not enabled, primer-positive reads without valid barcodes are retained in `BARCODE-MISSING-GENE/`.
 
-# README-Wiki cross-link suggestion
-
-Add a section like this to the repository README:
-
 ## Documentation
 
 Repository docs:
