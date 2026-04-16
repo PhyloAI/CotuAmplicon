@@ -39,3 +39,28 @@ If enabled, require consistency between 5' and 3' barcode signals.
 ### `--barcode-required`
 If enabled, reads lacking a valid barcode are treated as failures.
 If not enabled, primer-positive reads without valid barcodes are retained in `BARCODE-MISSING-GENE/`.
+
+# README-Wiki cross-link suggestion
+
+Add a section like this to the repository README:
+
+## Documentation
+
+Repository docs:
+- `docs/01_installation.md`
+- `docs/02_quick_start.md`
+- `docs/03_input_format.md`
+- `docs/04_step_by_step.md`
+- `docs/05_troubleshooting.md`
+
+Full Wiki manual:
+- `Wiki/Home`
+
+For first-time users, the recommended order is:
+1. Installation
+2. Input files
+3. Quick start
+4. Full step-by-step workflow
+5. Troubleshooting
+6. Decision trees
+
