@@ -4,11 +4,17 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
+import hashlib
+import json
+import os
+import platform
 import shutil
 import subprocess
 import sys
+import uuid
 from collections import Counter
-from pathlib import Path
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
 from typing import Dict, List, Optional, Tuple
 
 import regex as re
@@ -31,10 +37,28 @@ CONFIG_KEYS = {
 
 # Entries that divide_amplicons.py itself creates inside --output (A1 guard:
 # --force may only ever remove this exact, closed set; anything else aborts).
+# NOTE (A1-R1 wording correction): this set is a CLOSED TOP-LEVEL ALLOWLIST
+# (Wave-1), NOT a verified ownership manifest — it never inspected directory
+# CONTENTS, so a foreign file NESTED inside e.g. BARCODE/ passed the check and
+# was recursively deleted. Superseded in phase2-wave1-r1 by the ownership
+# manifest below: deletion now requires a valid manifest plus full-tree
+# verification; this set is retained only for messaging.
 KNOWN_DIVIDE_OUTPUTS = {
     "BARCODE", "GENE", "BARCODE-GENE", "BARCODE-MISSING-GENE", "wrong", "logs",
     "divide_summary.tsv", "barcode_info.tsv", "barcode_sequence_info.tsv", "primer_info.tsv",
 }
+
+# ---------------------------------------------------------------------------
+# A1-R1 ownership manifest (WP01): --force replacement is authorized ONLY by a
+# valid manifest written after a fully successful divide run, plus a complete
+# preflight verification of the whole output tree. No recursive deletion of an
+# unverified tree is ever performed.
+OWNERSHIP_MANIFEST_NAME = "divide_ownership_manifest.json"
+OWNERSHIP_MANIFEST_VERSION = 1
+REQUIRED_OUTPUT_DIRS = ["BARCODE", "GENE", "BARCODE-GENE", "BARCODE-MISSING-GENE", "wrong", "logs"]
+REQUIRED_OUTPUT_FILES = ["divide_summary.tsv", "barcode_info.tsv",
+                         "barcode_sequence_info.tsv", "primer_info.tsv"]
+POLICY_LABEL = "B+ R1 ownership-manifest policy (phase2-wave1-r1)"
 
 
 class ConfigError(Exception):
@@ -157,16 +181,29 @@ def _create_subdirs(path: Path) -> None:
 
 
 def prepare_output_dir(path: Path, force: bool = False) -> None:
-    """A1 output-directory policy (candidate B+: refuse by default, explicit --force).
+    """A1 output-directory policy — candidate B+, R1 hardened implementation.
 
-    - directory absent          -> create (unchanged behavior)
+    - directory absent          -> create (unchanged behavior); returns None
     - directory exists, empty   -> adopt it (fixes orchestrator re-runs: run_pipeline.sh
-                                   pre-creates <outdir>/divided before invoking this step)
+                                   pre-creates <outdir>/divided before invoking this step);
+                                   returns None
     - directory exists, not empty:
         without --force         -> fatal, actionable message; NOTHING is touched
-        with    --force         -> only a closed, known divide-output set is removed and
-                                   recreated; any unexpected entry aborts the run and is
-                                   listed. Silent deletion of user data is impossible.
+        with    --force         -> A1-R1 ownership-manifest replacement (staged):
+                                   the previous tree is verified in a complete
+                                   preflight against its
+                                   divide_ownership_manifest.json (every entry hashed,
+                                   no symlink followed, no traversal/absolute
+                                   path accepted, no unlisted nested file or
+                                   unexpected nested directory tolerated); the
+                                   new outputs are BUILT IN A STAGING directory
+                                   (returned to the caller) and the previous
+                                   output at `path` is preserved until the new
+                                   run fully succeeds (finalize_replacement).
+                                   Any verification issue -> fatal refusal with
+                                   ZERO changes. Trees from before the manifest
+                                   existed (legacy Wave-1 or earlier outputs)
+                                   are never assumed to be divide output.
     """
     if not path.exists():
         path.mkdir(parents=True, exist_ok=True)
@@ -192,29 +229,221 @@ def prepare_output_dir(path: Path, force: bool = False) -> None:
             "        Options:\n"
             "          - run again with --output <new-directory>, or\n"
             "          - run again with --force to replace the PREVIOUS DIVIDE OUTPUT only\n"
-            "            (this aborts and lists any file not created by a previous divide run).\n"
+            "            (replacement requires a valid " + OWNERSHIP_MANIFEST_NAME + " and a\n"
+            "            verified complete output tree; anything else is refused untouched).\n"
             "        No files were modified."
         )
 
-    unknown = [e for e in entries if e not in KNOWN_DIVIDE_OUTPUTS]
-    if unknown:
-        shown = ", ".join(unknown[:10]) + (", ..." if len(unknown) > 10 else "")
+    # --- A1-R1 ownership-manifest replacement path (staged) --------------
+    # Deletion authorization = valid manifest + verified whole tree.
+    # Returns a staging directory; the previous output stays untouched at
+    # `path` until finalize_replacement() runs after a fully successful run.
+    issues, manifest = verify_ownership(path)
+    if issues:
+        shown = "\n".join(f"          - {msg}" for msg in issues[:10])
+        more = f"\n          - … and {len(issues) - 10} further issue(s)" if len(issues) > 10 else ""
         raise SystemExit(
-            f"[ERROR] --force refused: {path} contains files not created by divide_amplicons.py:\n"
-            f"        {shown}\n"
-            "        Nothing was deleted. Remove or move those files yourself, or use a\n"
-            "        fresh --output directory.\n"
+            f"[ERROR] --force refused: previous-output ownership could not be verified for {path}\n"
+            f"        Verification issues:\n{shown}{more}\n"
+            f"        --force replaces ONLY a previous divide run whose "
+            f"{OWNERSHIP_MANIFEST_NAME} validates against the complete output tree.\n"
+            "        Outputs produced before this manifest existed (legacy) are never\n"
+            "        assumed to be divide output: move the directory aside yourself,\n"
+            "        or use a fresh --output directory.\n"
             "        No files were modified."
         )
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
+    staging = path.with_name(path.name + f".divide-staging-{run_id}")
+    aside = path.with_name(path.name + f".divide-previous-{run_id}")
+    if staging.exists() or aside.exists():
+        raise SystemExit(
+            f"[ERROR] --force refused: staging/aside path for this replacement already exists:\n"
+            f"          {staging if staging.exists() else aside}\n"
+            "        A previous interrupted replacement may need manual attention\n"
+            "        (inspect it, then move or remove it yourself).\n"
+            "        No files were modified."
+        )
+    staging.mkdir(parents=True)
+    _create_subdirs(staging)
+    print(f"[INFO] --force: ownership verified via {OWNERSHIP_MANIFEST_NAME}; "
+          f"building replacement in staging {staging.name} "
+          f"(previous output at {path} stays untouched until the new run completes)", file=sys.stderr)
+    return staging
 
-    for name in entries:
-        target = path / name
-        if target.is_dir():
-            shutil.rmtree(target)
+
+def finalize_replacement(path: Path, staging: Path) -> None:
+    """Swap staging -> final after a fully successful run, preserving the
+    previous output until the new one is complete.
+
+    Filesystem semantics are honestly bounded: each os.rename() below is
+    atomic on the same volume (POSIX rename / Windows MoveFile on the same
+    drive), but the two-step swap has a tiny window in which `path` does not
+    exist. A failure between the renames rolls `aside` back to `path`.
+    Universal atomicity across all filesystems is NOT claimed.
+    """
+    run_tag = staging.name.split(".divide-staging-")[-1]
+    aside = path.with_name(path.name + f".divide-previous-{run_tag}")
+    if aside.exists():
+        raise SystemExit(
+            f"[ERROR] replacement aborted before any change: {aside} already exists.\n"
+            "        No files were modified."
+        )
+    os.rename(path, aside)
+    try:
+        os.rename(staging, path)
+    except OSError as exc:
+        os.rename(aside, path)  # roll back — previous output restored at its original path
+        raise SystemExit(
+            f"[ERROR] replacement failed ({exc}); the previous output has been restored to\n"
+            f"        {path}. Staging output remains at {staging} for inspection.\n"
+            "        No files were deleted."
+        )
+    shutil.rmtree(aside)
+    print(f"[INFO] --force: replaced previous divide output inside {path} "
+          f"(ownership-verified replacement; previous output removed only after the new run completed)",
+          file=sys.stderr)
+
+
+# ---------------------------------------------------------------------------
+# Ownership manifest helpers (A1-R1)
+
+def _sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _relkey_ok(rel: str) -> bool:
+    """Manifest/tree keys are stored POSIX-style; absolute paths, drives,
+    leading separators, and traversal are rejected (safety rules 3-4)."""
+    if not rel or rel.startswith("/") or "\\" in rel or ":" in rel:
+        return False
+    parts = PurePosixPath(rel).parts
+    return bool(parts) and ".." not in parts and parts[0] not in ("", ".")
+
+
+def _walk_tree(root: Path) -> List[Tuple[str, str, bool]]:
+    """Enumerate the tree WITHOUT following symlinks (safety rules 1-2).
+    Returns sorted (relkey, kind, is_symlink) for every entry incl. dirs."""
+    found: List[Tuple[str, str, bool]] = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        base = Path(dirpath)
+        for name in dirnames + filenames:
+            full = base / name
+            rel = full.relative_to(root).as_posix()
+            is_link = full.is_symlink()
+            found.append((rel, "dir" if (full.is_dir() and not is_link) else
+                          ("symlink" if is_link else "file"), is_link))
+    found.sort()
+    return found
+
+
+def verify_ownership(path: Path) -> Tuple[List[str], Optional[dict]]:
+    """Complete preflight before anything is deleted (safety rules 1-11).
+    Returns (issues, manifest). Non-empty issues => caller must refuse with
+    zero changes."""
+    issues: List[str] = []
+    if path.is_symlink():
+        issues.append(f"output directory itself is a symlink: {path}")
+    mpath = path / OWNERSHIP_MANIFEST_NAME
+    if not mpath.is_file() or mpath.is_symlink():
+        if mpath.is_symlink():
+            issues.append(f"{OWNERSHIP_MANIFEST_NAME} is a symlink (never followed)")
         else:
-            target.unlink()
-    _create_subdirs(path)
-    print(f"[INFO] --force: replaced previous divide output inside {path}", file=sys.stderr)
+            issues.append(f"{OWNERSHIP_MANIFEST_NAME} missing — ownership of this tree cannot be "
+                          "established (pre-manifest/legacy outputs are never assumed to be divide output)")
+        return issues, None
+    try:
+        manifest = json.loads(mpath.read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict):
+            raise ValueError("manifest root is not an object")
+    except (ValueError, OSError) as exc:
+        return [f"{OWNERSHIP_MANIFEST_NAME} is unreadable or malformed: {exc}"], None
+    if manifest.get("manifest_version") != OWNERSHIP_MANIFEST_VERSION:
+        return [f"unsupported manifest_version: {manifest.get('manifest_version')!r} "
+                f"(this tool supports {OWNERSHIP_MANIFEST_VERSION})"], None
+    entries = manifest.get("entries")
+    if not isinstance(entries, dict) or not entries:
+        return [f"{OWNERSHIP_MANIFEST_NAME} contains no entries"], None
+
+    for key in entries:
+        if not _relkey_ok(str(key)):
+            issues.append(f"illegal path in manifest: {key!r}")
+    declared = {str(k) for k in entries if _relkey_ok(str(k))}
+    for d in REQUIRED_OUTPUT_DIRS:
+        if entries.get(d, {}).get("kind") != "dir":
+            issues.append(f"required output directory missing from manifest: {d}")
+    for f in REQUIRED_OUTPUT_FILES:
+        if entries.get(f, {}).get("kind") != "file":
+            issues.append(f"required output file missing from manifest: {f}")
+
+    actual = _walk_tree(path)
+    actual_keys = {rel for rel, _kind, _l in actual}
+    for rel, kind, is_link in actual:
+        if is_link:
+            issues.append(f"symlink present in output tree (refused, never followed): {rel}")
+            continue
+        if rel == OWNERSHIP_MANIFEST_NAME:
+            continue
+        if rel not in declared:
+            issues.append(f"entry not listed in manifest (foreign): {rel}")
+            continue
+        ent = entries[rel]
+        want = ent.get("kind")
+        if want != kind:
+            issues.append(f"kind mismatch: {rel} (manifest says {want}, filesystem says {kind})")
+            continue
+        if kind == "file":
+            full = path / Path(*PurePosixPath(rel).parts)
+            try:
+                size = full.stat().st_size
+            except OSError as exc:
+                issues.append(f"cannot stat {rel}: {exc}")
+                continue
+            if size != ent.get("size"):
+                issues.append(f"modified generated file (size differs): {rel} "
+                              f"(manifest {ent.get('size')}, actual {size})")
+            elif _sha256_file(full) != ent.get("sha256"):
+                issues.append(f"modified generated file (sha256 differs): {rel}")
+    for rel in sorted(declared - actual_keys):
+        if rel == OWNERSHIP_MANIFEST_NAME:
+            continue
+        issues.append(f"manifest-declared entry missing from the tree: {rel}")
+    return issues, None if issues else manifest
+
+
+def write_ownership_manifest(path: Path) -> None:
+    """Write the ownership manifest AFTER a fully successful run (all
+    outputs are final). The manifest describes every file and directory in
+    the tree (itself excluded); it is never written for interrupted runs."""
+    entries: Dict[str, dict] = {}
+    for rel, kind, _l in _walk_tree(path):
+        if rel == OWNERSHIP_MANIFEST_NAME:
+            continue
+        if kind == "dir":
+            entries[rel] = {"kind": "dir"}
+        else:
+            full = path / Path(*PurePosixPath(rel).parts)
+            entries[rel] = {"kind": "file", "size": full.stat().st_size,
+                            "sha256": _sha256_file(full)}
+    try:
+        tool_sha = _sha256_file(Path(__file__).resolve())
+    except OSError:
+        tool_sha = "unavailable"
+    manifest = {
+        "manifest_version": OWNERSHIP_MANIFEST_VERSION,
+        "tool": {"script": Path(__file__).name, "policy": POLICY_LABEL,
+                 "tool_source_sha256": tool_sha},
+        "run": {"created_utc": datetime.now(timezone.utc).isoformat(),
+                "argv": sys.argv, "cwd": os.getcwd(),
+                "hostname": platform.node(), "platform": platform.platform()},
+        "entries": entries,
+    }
+    (path / OWNERSHIP_MANIFEST_NAME).write_text(
+        json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"[INFO] ownership manifest written: {path / OWNERSHIP_MANIFEST_NAME}", file=sys.stderr)
 
 
 def parse_mode(mode: str) -> Tuple[int, int]:
@@ -409,8 +638,9 @@ def main() -> None:
     max_mismatch = settings["max_primer_mismatch"]
     search_window_extra = settings["search_window_extra"]
 
-    outdir = Path(args.output)
-    prepare_output_dir(outdir, force=args.force)
+    final_outdir = Path(args.output)
+    staging = prepare_output_dir(final_outdir, force=args.force)
+    outdir = staging if staging is not None else final_outdir
 
     barcode_len, repeat = parse_mode(barcode_mode)
     barcode_full_len = barcode_len * repeat
@@ -517,8 +747,14 @@ def main() -> None:
         for gene, n in sorted(primer_counts.items()):
             out.write(f"{gene}\t{n}\n")
 
-    print(f"Finished. Results written to: {outdir}", file=sys.stderr)
-    print(f"Summary: {outdir / 'divide_summary.tsv'}", file=sys.stderr)
+    # A1-R1: ownership manifest only ever written after a FULLY successful run
+    # (interrupted runs leave no manifest -> a later --force refuses instead of
+    # assuming ownership of an incomplete tree).
+    write_ownership_manifest(outdir)
+    if staging is not None:
+        finalize_replacement(final_outdir, staging)
+    print(f"Finished. Results written to: {final_outdir}", file=sys.stderr)
+    print(f"Summary: {final_outdir / 'divide_summary.tsv'}", file=sys.stderr)
 
 
 if __name__ == "__main__":
