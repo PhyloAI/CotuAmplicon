@@ -223,16 +223,42 @@ def parse_mode(mode: str) -> Tuple[int, int]:
 
 
 def read_barcode_csv(path: str) -> Dict[str, str]:
+    """Load barcode->sample map. Normalization: strip + upper (duplicates are
+    therefore case/whitespace insensitive). Duplicate policy (A8, Wave 1):
+
+    - assignment semantics UNCHANGED: last valid row wins (existing behavior,
+      frozen by the A8 runtime probe, see A8_Duplicate_Barcode report).
+    - added here: NON-DESTRUCTIVE visibility — every duplicate mapping after
+      the first one produces a [WARN] on stderr naming rows, samples and the
+      effective winner. Conflicting duplicates (same barcode, different
+      sample) get the strong wording because they silently reassign reads.
+      Whether conflicting duplicates should instead be a hard error is a PI
+      policy decision (OPEN-ISSUES A8-P1); nothing here changes outputs.
+    """
     barcode_map: Dict[str, str] = {}
     with open(path, newline="") as fh:
         reader = csv.DictReader(fh)
         required = {"barcode", "sample"}
         if reader.fieldnames is None or not required.issubset(set(reader.fieldnames)):
             raise ValueError(f"{path} must contain columns: barcode,sample")
-        for row in reader:
+        seen: Dict[str, tuple] = {}  # barcode -> (first_row_number, first_sample)
+        for row_no, row in enumerate(reader, start=2):  # header occupies line 1
             barcode = row["barcode"].strip().upper()
             sample = row["sample"].strip()
             if barcode and sample:
+                if barcode in seen:
+                    prev_row, prev_sample = seen[barcode]
+                    if prev_sample == sample:
+                        print(f"[WARN] barcode.csv: duplicate mapping {barcode} -> {sample} "
+                              f"(rows {prev_row} and {row_no}) — identical, deduplicated; "
+                              f"assignment unchanged.", file=sys.stderr)
+                    else:
+                        print(f"[WARN] barcode.csv: CONFLICTING mapping for barcode {barcode}: "
+                              f"row {prev_row} -> {prev_sample}, row {row_no} -> {sample}. "
+                              f"Current policy (last-wins): reads will be assigned to {sample}; "
+                              f"{prev_sample} loses this barcode silently. Fix the table unless "
+                              f"this reassignment is intended.", file=sys.stderr)
+                seen[barcode] = (row_no, sample)
                 barcode_map[barcode] = sample
     if not barcode_map:
         raise ValueError(f"No valid barcode entries found in {path}")
