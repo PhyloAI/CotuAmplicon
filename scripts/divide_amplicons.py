@@ -16,6 +16,116 @@ from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
 
+# ---------------------------------------------------------------------------
+# Configuration layer (A2) — precedence: CLI > config file (YAML `divide:`) > code default.
+# YAML key <-> CLI flag <-> code default. CLI flag names are unchanged for
+# backward compatibility; the config names come from config/config.example.yaml.
+CONFIG_KEYS = {
+    "adapter": dict(flag="--adapter/-a", default=14, kind="int"),
+    "barcode_mode": dict(flag="--mode/-m", default="5*2", kind="str"),
+    "strict_barcode": dict(flag="--strict/-s", default=False, kind="bool"),
+    "barcode_required": dict(flag="--barcode-required", default=False, kind="bool"),
+    "max_primer_mismatch": dict(flag="--max-mismatch", default=4, kind="int"),
+    "search_window_extra": dict(flag="--search-window-extra", default=8, kind="int"),
+}
+
+# Entries that divide_amplicons.py itself creates inside --output (A1 guard:
+# --force may only ever remove this exact, closed set; anything else aborts).
+KNOWN_DIVIDE_OUTPUTS = {
+    "BARCODE", "GENE", "BARCODE-GENE", "BARCODE-MISSING-GENE", "wrong", "logs",
+    "divide_summary.tsv", "barcode_info.tsv", "barcode_sequence_info.tsv", "primer_info.tsv",
+}
+
+
+class ConfigError(Exception):
+    """Invalid --config content/usage. Fatal, with the offending key named."""
+
+
+def _coerce_int(key: str, value):
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ConfigError(f"divide.{key}: expected an integer, got {value!r}")
+    try:
+        return int(str(value))
+    except ValueError:
+        raise ConfigError(f"divide.{key}: expected an integer, got {value!r}")
+
+
+def _coerce_bool(key: str, value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str) and value.strip().lower() in {"true", "false", "yes", "no", "1", "0"}:
+        return value.strip().lower() in {"true", "yes", "1"}
+    raise ConfigError(f"divide.{key}: expected true/false, got {value!r}")
+
+
+def _coerce_mode(key: str, value):
+    text = str(value).strip()
+    if re.fullmatch(r"[0-9]+\*[0-9]+", text):
+        return text
+    raise ConfigError(f"divide.{key}: expected a string like \"5*2\", got {value!r}")
+
+
+def load_config(path: str) -> dict:
+    """Load the optional YAML config file and return its `divide:` mapping."""
+    try:
+        import yaml  # lazy import: only required when --config is actually used
+    except ImportError:
+        raise ConfigError("--config requires PyYAML (conda env provides pyyaml>=6.0)")
+    try:
+        with open(path) as fh:
+            cfg = yaml.safe_load(fh) or {}
+    except FileNotFoundError:
+        raise ConfigError(f"--config file not found: {path}")
+    except OSError as exc:
+        raise ConfigError(f"--config file not readable: {path} ({exc})")
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"--config file is not valid YAML: {path} ({exc})")
+    if not isinstance(cfg, dict):
+        raise ConfigError(f"--config file must contain a YAML mapping at top level: {path}")
+    section = cfg.get("divide", {})
+    if section is None:
+        section = {}
+    if not isinstance(section, dict):
+        raise ConfigError("divide: section in config must be a mapping of key/value pairs")
+    unknown = sorted(set(section) - set(CONFIG_KEYS))
+    for key in unknown:
+        print(f"[WARN] divide: unknown key '{key}' in config ignored "
+              f"(valid: {', '.join(sorted(CONFIG_KEYS))})", file=sys.stderr)
+    return {k: v for k, v in section.items() if k in CONFIG_KEYS}
+
+
+def resolve_settings(args: argparse.Namespace) -> dict:
+    """Merge CLI > config > code defaults for every configurable divide setting."""
+    file_values = load_config(args.config) if args.config else {}
+    cli_values = {
+        "adapter": args.adapter,
+        "barcode_mode": args.mode,
+        "strict_barcode": args.strict,
+        "barcode_required": args.barcode_required,
+        "max_primer_mismatch": args.max_mismatch,
+        "search_window_extra": args.search_window_extra,
+    }
+    resolved = {}
+    for key, spec in CONFIG_KEYS.items():
+        if cli_values[key] is not None:
+            value, origin = cli_values[key], "cli"
+        elif key in file_values:
+            value, origin = file_values[key], "config"
+        else:
+            value, origin = spec["default"], "code"
+        if spec["kind"] == "int":
+            value = _coerce_int(key, value)
+        elif spec["kind"] == "bool":
+            value = _coerce_bool(key, value)
+        else:
+            value = _coerce_mode(key, value)
+        resolved[key] = value
+        resolved[f"origin_{key}"] = origin
+    return resolved
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Demultiplex tagged amplicon reads by barcode and primer with linker-aware logic.",
@@ -25,13 +135,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("-b", "--barcode-file", required=True, help="CSV file with columns: barcode,sample")
     parser.add_argument("-p", "--primer-file", required=True, help="CSV file with columns: gene,forward,reverse")
     parser.add_argument("-o", "--output", required=True, help="Output directory")
-    parser.add_argument("-a", "--adapter", type=int, default=14, help="Length of linker/adapter sequence between barcode and primer")
-    parser.add_argument("-m", "--mode", default="5*2", help="Barcode mode, e.g. 5*2 or 10*1")
-    parser.add_argument("--max-mismatch", type=int, default=4, help="Maximum allowed mismatches in primer detection")
-    parser.add_argument("-s", "--strict", action="store_true", help="Require consistency between 5' and 3' barcode signals")
+    parser.add_argument("--config", default=None, help="Optional YAML config file (section: divide). Precedence: CLI > config > code default")
+    parser.add_argument("--force", action="store_true", help="Explicitly replace a previous divide output tree inside an existing --output directory. Only files created by a previous divide run are ever removed; the run aborts (and lists them) if any other file is present. Never removes anything silently.")
+    parser.add_argument("-a", "--adapter", type=int, default=None, help="Length of linker/adapter sequence between barcode and primer [code default: 14]")
+    parser.add_argument("-m", "--mode", default=None, help="Barcode mode, e.g. 5*2 or 10*1 [code default: 5*2]")
+    parser.add_argument("--max-mismatch", type=int, default=None, help="Maximum allowed mismatches in primer detection [code default: 4]")
+    parser.add_argument("-s", "--strict", action="store_const", const=True, default=None, help="Require consistency between 5' and 3' barcode signals [code default: false]")
     parser.add_argument("--flash-tool", default=None, help="Optional path/name for FLASH executable (flash2 or flash)")
-    parser.add_argument("--barcode-required", action="store_true", help="If set, reads lacking a barcode are treated as failures")
-    parser.add_argument("--search-window-extra", type=int, default=8, help="Extra length around the expected primer start")
+    parser.add_argument("--barcode-required", action="store_const", const=True, default=None, help="If set, reads lacking a barcode are treated as failures [code default: false]")
+    parser.add_argument("--search-window-extra", type=int, default=None, help="Extra length around the expected primer start [code default: 8]")
     return parser.parse_args()
 
 
@@ -39,12 +151,70 @@ def open_text_auto(path: str):
     return gzip.open(path, "rt") if str(path).endswith(".gz") else open(path, "r")
 
 
-def ensure_empty_output(path: Path) -> None:
-    if path.exists():
-        raise FileExistsError(f"Output directory already exists: {path}")
-    path.mkdir(parents=True, exist_ok=False)
+def _create_subdirs(path: Path) -> None:
     for sub in ["BARCODE", "GENE", "BARCODE-GENE", "BARCODE-MISSING-GENE", "wrong", "logs"]:
         (path / sub).mkdir(parents=True, exist_ok=True)
+
+
+def prepare_output_dir(path: Path, force: bool = False) -> None:
+    """A1 output-directory policy (candidate B+: refuse by default, explicit --force).
+
+    - directory absent          -> create (unchanged behavior)
+    - directory exists, empty   -> adopt it (fixes orchestrator re-runs: run_pipeline.sh
+                                   pre-creates <outdir>/divided before invoking this step)
+    - directory exists, not empty:
+        without --force         -> fatal, actionable message; NOTHING is touched
+        with    --force         -> only a closed, known divide-output set is removed and
+                                   recreated; any unexpected entry aborts the run and is
+                                   listed. Silent deletion of user data is impossible.
+    """
+    if not path.exists():
+        path.mkdir(parents=True, exist_ok=True)
+        _create_subdirs(path)
+        return
+
+    if not path.is_dir():
+        raise SystemExit(
+            f"[ERROR] Output path exists and is not a directory: {path}\n"
+            "        Choose a different --output directory."
+        )
+
+    entries = sorted(p.name for p in path.iterdir())
+    if not entries:
+        _create_subdirs(path)
+        return
+
+    if not force:
+        shown = ", ".join(entries[:10]) + (", ..." if len(entries) > 10 else "")
+        raise SystemExit(
+            f"[ERROR] Output directory already exists and is not empty: {path}\n"
+            f"        Contents ({len(entries)} entries): {shown}\n"
+            "        Options:\n"
+            "          - run again with --output <new-directory>, or\n"
+            "          - run again with --force to replace the PREVIOUS DIVIDE OUTPUT only\n"
+            "            (this aborts and lists any file not created by a previous divide run).\n"
+            "        No files were modified."
+        )
+
+    unknown = [e for e in entries if e not in KNOWN_DIVIDE_OUTPUTS]
+    if unknown:
+        shown = ", ".join(unknown[:10]) + (", ..." if len(unknown) > 10 else "")
+        raise SystemExit(
+            f"[ERROR] --force refused: {path} contains files not created by divide_amplicons.py:\n"
+            f"        {shown}\n"
+            "        Nothing was deleted. Remove or move those files yourself, or use a\n"
+            "        fresh --output directory.\n"
+            "        No files were modified."
+        )
+
+    for name in entries:
+        target = path / name
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+    _create_subdirs(path)
+    print(f"[INFO] --force: replaced previous divide output inside {path}", file=sys.stderr)
 
 
 def parse_mode(mode: str) -> Tuple[int, int]:
@@ -195,14 +365,32 @@ def safe_id(text: Optional[str], default: str = "UNKNOWN") -> str:
 
 def main() -> None:
     args = parse_args()
-    outdir = Path(args.output)
-    ensure_empty_output(outdir)
 
-    barcode_len, repeat = parse_mode(args.mode)
+    try:
+        settings = resolve_settings(args)
+    except ConfigError as exc:
+        raise SystemExit(f"[CONFIG ERROR] {exc}")
+    if args.config:
+        print(f"[INFO] Using configuration file: {args.config}", file=sys.stderr)
+    print("[INFO] divide settings (value <- cli|config|code-default): " + "; ".join(
+        f"{k}={settings[k]} <- {settings['origin_' + k]}" for k in CONFIG_KEYS
+    ), file=sys.stderr)
+
+    adapter = settings["adapter"]
+    barcode_mode = settings["barcode_mode"]
+    strict = settings["strict_barcode"]
+    barcode_required = settings["barcode_required"]
+    max_mismatch = settings["max_primer_mismatch"]
+    search_window_extra = settings["search_window_extra"]
+
+    outdir = Path(args.output)
+    prepare_output_dir(outdir, force=args.force)
+
+    barcode_len, repeat = parse_mode(barcode_mode)
     barcode_full_len = barcode_len * repeat
 
     barcode_map = read_barcode_csv(args.barcode_file)
-    primer_records = read_primer_csv(args.primer_file, args.max_mismatch)
+    primer_records = read_primer_csv(args.primer_file, max_mismatch)
     merged_path = normalize_input_files(args.input, outdir, args.flash_tool)
 
     wrong_barcode_path = outdir / "wrong" / "barcode_wrong.fastq"
@@ -218,7 +406,7 @@ def main() -> None:
             stats["total_reads"] += 1
 
             gene, primer_start = assign_primer(
-                record, primer_records, barcode_full_len, args.adapter, args.search_window_extra
+                record, primer_records, barcode_full_len, adapter, search_window_extra
             )
             if gene is None:
                 stats["primer_not_found"] += 1
@@ -233,9 +421,9 @@ def main() -> None:
                 barcode_map=barcode_map,
                 barcode_len=barcode_len,
                 repeat=repeat,
-                strict=args.strict,
+                strict=strict,
                 primer_start=primer_start,
-                adapter_len=args.adapter,
+                adapter_len=adapter,
             )
 
             if barcode_error is None:
@@ -260,7 +448,7 @@ def main() -> None:
                 continue
 
             stats[barcode_error] += 1
-            if args.barcode_required:
+            if barcode_required:
                 write_record_append(wrong_barcode_path, record)
                 continue
 
