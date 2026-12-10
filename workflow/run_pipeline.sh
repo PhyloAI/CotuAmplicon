@@ -10,7 +10,15 @@ Usage:
     --barcode config/barcode.csv \
     --primer config/primer.csv \
     --outdir results \
-    [--config config/config.example.yaml]
+    [--config config/config.example.yaml] \
+    [--force]
+
+  --config  YAML file; divide/cluster/curation sections are honored
+            (precedence: explicit CLI flags > config > code defaults).
+  --force   Re-run into an existing --outdir: replaces ONLY the previous divide
+            output tree inside <outdir>/divided (the divide step still aborts,
+            listing files, if that directory holds anything else). Nothing is
+            ever deleted silently.
 EOF
 }
 
@@ -21,6 +29,7 @@ PRIMER=""
 OUTDIR=""
 CONFIG=""
 FLASH_TOOL=""
+FORCE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -31,6 +40,7 @@ while [[ $# -gt 0 ]]; do
     --outdir) OUTDIR="$2"; shift 2 ;;
     --config) CONFIG="$2"; shift 2 ;;
     --flash-tool) FLASH_TOOL="$2"; shift 2 ;;
+    --force) FORCE="1"; shift 1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown argument: $1"; usage; exit 1 ;;
   esac
@@ -56,7 +66,7 @@ bash workflow/02_merge.sh --r1 "$R1" --r2 "$R2" --outdir "$OUTDIR/merged" ${FLAS
 
 bash workflow/03_trim.sh --input "$OUTDIR/merged/out.extendedFrags.fastq" --outdir "$OUTDIR/trimmed" ${CONFIG:+--config "$CONFIG"}
 
-python scripts/divide_amplicons.py "$OUTDIR/trimmed/merged.trimmed.fastq" -b "$BARCODE" -p "$PRIMER" -o "$OUTDIR/divided"
+python scripts/divide_amplicons.py "$OUTDIR/trimmed/merged.trimmed.fastq" -b "$BARCODE" -p "$PRIMER" -o "$OUTDIR/divided" ${CONFIG:+--config "$CONFIG"} ${FORCE:+--force}
 
 python scripts/consensus_pick.py --input-dir "$OUTDIR/divided/BARCODE-GENE" --outdir "$OUTDIR/consensus" ${CONFIG:+--config "$CONFIG"}
 
