@@ -1,124 +1,79 @@
 # Quick start
 
-This document provides the shortest path for running CotuAmplicon.
+Shortest path from a finished install to inspectable results. If you have not installed yet, start at [01_installation_rocky96.md](01_installation_rocky96.md).
 
-If you want the full explanation, read:
-
-- `docs/03_input_format.md`
-- `docs/04_step_by_step.md`
-
-If you want to get started quickly, follow the commands below.
-
----
-
-## 1. Activate the environment
+## 1. Activate the environment and check it
 
 ```bash
-conda activate cotu_amplicon
-```
-
----
-
-## 2. Check the environment
-
-```bash
+conda activate cotu_amplicon_v1
 bash workflow/00_check_env.sh
 ```
 
----
+The check must end with `[INFO] Environment check finished`. Any `[ERROR]` line names the missing piece and the fix; `[WARN]` lines are optional tools only and are safe to ignore.
 
-## 3. Prepare the required files
+## 2. Prepare your files
 
-You need:
+You need four paths (any location; the pipeline is run from the repository root):
 
-- paired-end reads
-- a barcode table
-- a primer table
-- a config file
-
-Example:
-
-```text
-TEST_1.fq
-TEST_2.fq
-TEST-barcode.csv
-TEST-primer.csv
-config/config.example.yaml
+```
+your_reads_R1.fastq.gz   paired-end reads (forward)
+your_reads_R2.fastq.gz   paired-end reads (reverse)
+barcode.csv              header exactly:  barcode,sample
+primer.csv               header exactly:  gene,forward,reverse
 ```
 
----
+Format rules and worked examples: [03_input_preparation.md](03_input_preparation.md).
 
-## 4. Run the full main workflow
+## 3. Run the whole analysis with one command
+
+**One sequencing unit:**
 
 ```bash
-bash workflow/run_pipeline.sh   --r1 TEST_1.fq   --r2 TEST_2.fq   --barcode TEST-barcode.csv   --primer TEST-primer.csv   --outdir results   --config config/config.example.yaml
+bash workflow/run_pipeline.sh \
+  --r1 your_reads_R1.fastq.gz --r2 your_reads_R2.fastq.gz \
+  --barcode barcode.csv --primer primer.csv \
+  --outdir results
 ```
 
-This command will run:
-
-1. environment check
-2. read QC
-3. paired-end merge
-4. trimming
-5. barcode/primer division
-6. consensus extraction
-7. sequence flagging
-
----
-
-## 5. Main result folders
-
-After the run, you should see folders such as:
-
-- `results/qc`
-- `results/merged`
-- `results/trimmed`
-- `results/divided`
-- `results/consensus`
-- `results/reports`
-
----
-
-## 6. Most important summary files
-
-The first files to inspect are:
-
-- `results/divided/divide_summary.tsv`
-- `results/divided/barcode_info.tsv`
-- `results/divided/primer_info.tsv`
-- `results/consensus/consensus_summary.tsv`
-- `results/reports/curation_flags.tsv`
-
----
-
-## 7. If the full workflow is too much, test the core step first
-
-You can test only the division step:
+**Several lanes, pooled automatically before consensus** (repeat `--lane` per lane, `NAME:R1:R2`; `NAME` must not contain spaces or colons):
 
 ```bash
-python scripts/divide_amplicons.py   results/trimmed/merged.trimmed.fastq   -b TEST-barcode.csv   -p TEST-primer.csv   -o results/divided   -a 14   -m 5*2
+bash workflow/run_pipeline.sh \
+  --lane L001:L001_R1.fastq.gz:L001_R2.fastq.gz \
+  --lane L002:L002_R1.fastq.gz:L002_R2.fastq.gz \
+  --barcode barcode.csv --primer primer.csv \
+  --outdir results
 ```
 
-This is often the most informative first check for real amplicon datasets.
+Optional flags: `--config config/config.example.yaml` (or your own YAML), `--flash-tool <name-or-path>`, `--force` (documented in [04_full_workflow.md](04_full_workflow.md); affects the divide stage only).
 
----
+The run prints each stage as it starts and stops at the first failure with `[ERROR] stage '<name>' failed (exit N)` — `N` is that stage's own exit code, and its full log is named in the same line. A successful run ends with:
 
-## 8. Typical first questions to ask
+```
+[INFO] Pipeline completed successfully (record: results/run_record)
+```
 
-After the first run, check:
+## 4. First files to open
 
-- Did the merge step work?
-- Did primer assignment work?
-- Did barcode assignment work?
-- Were many reads assigned to `BARCODE-MISSING-GENE/`?
-- Are consensus files being produced?
+1. `results/run_record/run_summary.txt` — mode, stage table, read funnel at a glance.
+2. `results/divided/divide_summary.tsv` — how many reads passed primer detection and barcode assignment; where the failures went.
+3. `results/divided/barcode_info.tsv` and `primer_info.tsv` — per sample / per gene read counts.
+4. `results/consensus/*.top.fasta` — final sequences, one file per sample×gene.
+5. `results/reports/curation_flags.tsv` — which of those sequences look short / N-heavy / gapped and deserve your eyes.
 
----
+What normal looks like and how to judge the numbers: [05_output_interpretation.md](05_output_interpretation.md).
 
-## 9. What next
+## 5. Good questions after your first run
 
-After quick start, continue to:
+- Did merge work? (`merged/out.extendedFrags.fastq` much larger than empty; no merge `[ERROR]`)
+- Did primer assignment work? (`primer_pass` share in `divide_summary.tsv`)
+- Did barcode assignment work, or are reads piling into `BARCODE-MISSING-GENE/`?
+- Are `*.top.fasta` files being produced for the samples×genes you expect?
+- Anything flagged in `curation_flags.tsv`?
 
-- `docs/03_input_format.md`
-- `docs/04_step_by_step.md`
-- `docs/05_troubleshooting.md`
+Answers and next actions per symptom: [06_troubleshooting.md](06_troubleshooting.md).
+
+## 6. Re-running
+
+- Re-using `--outdir` after a completed run is refused on purpose. Use a new `--outdir`.
+- Re-running only the division on the same output tree: `python scripts/divide_amplicons.py … --force` moves the previous generation to `.divide-quarantine/` — nothing is deleted (see [04](04_full_workflow.md)).

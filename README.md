@@ -1,307 +1,102 @@
 # CotuAmplicon
 
-A Linux-first workflow for processing tagged Illumina paired-end amplicon data under the Cotu framework, from raw reads to structured barcode/primer-aware outputs, consensus sequence candidates, and review-oriented diagnostic tables.
+A Linux command-line workflow that turns tagged Illumina paired-end amplicon reads into per-sample, per-locus consensus sequences — keeping every ambiguous read visible in structured, reviewable outputs instead of silently discarding it.
+
+Reference environment: **Rocky Linux 9.6 (x86_64)**. The V1 reference workflow, environment definition, and this documentation set target that environment exclusively.
 
 ---
 
-## What CotuAmplicon is
+## What this workflow does
 
-CotuAmplicon is designed for projects in which users need a reproducible, step-by-step workflow for tagged amplicon datasets, especially when the key challenge is not maximal genomic breadth, but rather:
+One command runs the whole chain:
 
-- dense sample coverage
-- marker-level comparability
-- practical processing of many tagged amplicon samples
-- transparent handling of real datasets in which some reads may not have ideal barcode structure
-
-The workflow currently supports a processing chain that includes:
-
-1. environment checking
-2. read quality control
-3. paired-end merging
-4. trimming
-5. barcode and primer division
-6. consensus extraction
-7. suspicious-output flagging
-
-CotuAmplicon is intended not only as a set of scripts, but as a documentation-rich, community-facing workflow package.
-
----
-
-## What this repository contains
-
-### Core workflow files
-- `workflow/run_pipeline.sh`
-- `workflow/00_check_env.sh`
-- `workflow/01_qc.sh`
-- `workflow/02_merge.sh`
-- `workflow/03_trim.sh`
-
-### Core Python scripts
-- `scripts/divide_amplicons.py`
-- `scripts/trim_reads.py`
-- `scripts/consensus_pick.py`
-- `scripts/curation_flags.py`
-
-### Configuration and environment
-- `envs/cotu_amplicon.yml`
-- `config/config.example.yaml`
-
-### Repository documentation
-- `docs/01_installation.md`
-- `docs/02_quick_start.md`
-- `docs/03_input_format.md`
-- `docs/04_step_by_step.md`
-- `docs/05_troubleshooting.md`
-
-### Project structure guide
-- `Initial-project-structure.md`
-
----
-
-## Documentation
-
-This project provides two levels of documentation.
-
-### 1. Repository docs
-These are short, repository-based guides intended to help users get started quickly.
-
-Read in this order:
-1. `docs/01_installation.md`
-2. `docs/02_quick_start.md`
-3. `docs/03_input_format.md`
-4. `docs/04_step_by_step.md`
-5. `docs/05_troubleshooting.md`
-
-### 2. Full Wiki manual
-The GitHub Wiki is the full operational manual for CotuAmplicon.
-
-The Wiki is intended to be:
-- a complete user manual
-- a step-by-step workflow guide
-- a troubleshooting handbook
-- a parameter interpretation guide
-- a decision-tree support system
-- a living knowledge base for real-world workflow cases
-
-Recommended reading order for first-time users:
-1. `What CotuAmplicon is`
-2. `Before you start`
-3. `Installation`
-4. `Input files`
-5. `Quick start`
-6. `Full step-by-step workflow`
-7. `Understanding the outputs`
-8. `Troubleshooting`
-9. `Decision trees`
-10. `Known limitations`
-
-If you are using the workflow for the first time, the Wiki should be treated as the main manual.
-
----
-
-## Quick start
-
-After creating and activating the Conda environment:
-
-```bash
-conda env create -f envs/cotu_amplicon.yml
-conda activate cotu_amplicon
+```
+raw paired-end reads
+  -> environment gate -> FastQC -> FLASH2 merge -> trimming
+  -> barcode/primer division -> (optional multi-lane pooling)
+  -> VSEARCH consensus -> curation flags -> run record
 ```
 
-a standard run looks like:
+Inputs are three things: your FASTQ reads, a barcode table, a primer table. The outputs are consensus FASTA per sample×gene plus a set of diagnostic tables (`divide_summary.tsv`, `curation_flags.tsv`, …) that explain where every read went and which consensus sequences deserve review.
+
+Real amplicon data is messy: not every read carries a valid barcode. CotuAmplicon treats this as information, not failure — reads with primer but no usable barcode are kept under `BARCODE-MISSING-GENE/` for inspection, and every run leaves a complete, checksummed record of what happened.
+
+## What you need
+
+| Item | File | Format |
+|---|---|---|
+| Reads | `sample_R1.fastq.gz` / `sample_R2.fastq.gz` (plain `.fastq`/`.fq` also work) | paired-end FASTQ |
+| Barcode table | e.g. `barcode.csv` | CSV header exactly `barcode,sample` |
+| Primer table | e.g. `primer.csv` | CSV header exactly `gene,forward,reverse` |
+| Environment | `envs/cotu_amplicon_rocky96.yml` (in this repo) | conda env, created from file |
+
+All four go wherever you like; you pass their paths on the command line. Full format rules: [docs/03_input_preparation.md](docs/03_input_preparation.md).
+
+## Install
+
+User-level install, no root: [docs/01_installation_rocky96.md](docs/01_installation_rocky96.md). In short:
+
+```bash
+conda create -y --strict-channel-priority -f envs/cotu_amplicon_rocky96.yml -n cotu_amplicon_v1
+conda activate cotu_amplicon_v1
+bash workflow/00_check_env.sh        # must end with "[INFO] Environment check finished"
+```
+
+## Run
+
+Single sequencing unit (one pair of FASTQs):
 
 ```bash
 bash workflow/run_pipeline.sh \
-  --r1 sample_R1.fastq.gz \
-  --r2 sample_R2.fastq.gz \
-  --barcode barcode.csv \
-  --primer primer.csv \
-  --outdir results \
-  --config config/config.example.yaml
+  --r1 sample_R1.fastq.gz --r2 sample_R2.fastq.gz \
+  --barcode barcode.csv --primer primer.csv \
+  --outdir results
 ```
 
-This runs:
-- environment checking
-- QC
-- paired-end merging
-- trimming
-- barcode and primer division
-- consensus extraction
-- curation flagging
+Multiple lanes pooled into one analysis (repeat `--lane` once per lane):
 
-For a more detailed explanation, see:
-- `docs/04_step_by_step.md`
-- the GitHub Wiki
+```bash
+bash workflow/run_pipeline.sh \
+  --lane L001:L001_R1.fastq.gz:L001_R2.fastq.gz \
+  --lane L002:L002_R1.fastq.gz:L002_R2.fastq.gz \
+  --barcode barcode.csv --primer primer.csv \
+  --outdir results
+```
 
----
+Options: `--config config/config.example.yaml` (parameters; see [docs/03](docs/03_input_preparation.md)), `--flash-tool`, `--force` (divide-stage re-run only). The command refuses to touch a directory that already holds a completed run.
 
-## Input expectations
+Each stage's exact behavior, per-stage standalone commands, and re-run/quarantine semantics: [docs/04_full_workflow.md](docs/04_full_workflow.md).
 
-CotuAmplicon is primarily designed for:
+## What to look at after a run
 
-- tagged Illumina paired-end amplicon reads
-- Linux command-line use
-- datasets with barcode and primer tables
-- workflows where barcode and primer logic are part of the intended read structure
+| File | Question it answers |
+|---|---|
+| `results/run_record/run_summary.txt` | did every stage succeed, and with what inputs/config/versions? |
+| `results/run_record/stage_status.tsv` | per-stage exit codes (the fastest failure locator) |
+| `results/divided/divide_summary.tsv` (+ `barcode_info.tsv`, `primer_info.tsv`) | how many reads passed primer/barcode, and where did the rest go? |
+| `results/consensus/*.top.fasta` | the final consensus sequences |
+| `results/reports/curation_flags.tsv` | which consensus sequences are short / N-heavy / gapped and need review |
 
-Supported read file types include:
-- `.fq`
-- `.fastq`
-- `.fq.gz`
-- `.fastq.gz`
+Reading guide: [docs/05_output_interpretation.md](docs/05_output_interpretation.md). Something failed or looks wrong: [docs/06_troubleshooting.md](docs/06_troubleshooting.md).
 
-The workflow expects:
-- a barcode table with `barcode,sample`
-- a primer table with `gene,forward,reverse`
+## The run record (reproducibility)
 
----
+Every run writes `<outdir>/run_record/`: input manifest with SHA-256 checksums, config snapshot, software versions, the full command line, per-stage logs, per-stage exit codes, an output manifest with checksums, and a summary. A completed run is never silently overwritten — re-running into it stops with an explanatory error; an interrupted run may be resumed (old logs are kept, new ones get a `.retry` suffix). Superseded divide/pool generations are moved to `.divide-quarantine/` / `.pool-quarantine/`, never deleted.
 
-## Output philosophy
+## Repository layout
 
-CotuAmplicon produces both:
-- sequence-oriented outputs
-- diagnostic outputs
+```
+workflow/    run_pipeline.sh (main entry) + per-stage scripts + 00_check_env.sh
+scripts/     divide_amplicons.py, consensus_pick.py, curation_flags.py, pool_union.sh, trim_reads.py
+config/      config.example.yaml
+envs/        conda environment definitions (required + optional; LOCK procedure)
+docs/        the seven-document user guide (01..06 + this README)
+```
 
-Important outputs include:
-- `BARCODE-GENE/`
-- `BARCODE-MISSING-GENE/`
-- `divide_summary.tsv`
-- `barcode_info.tsv`
-- `barcode_sequence_info.tsv`
-- `primer_info.tsv`
-- `*.top.fasta`
-- `curation_flags.tsv`
+Advanced users can run any stage standalone — see [docs/04_full_workflow.md](docs/04_full_workflow.md).
 
-This is intentional.
+## Status and scope
 
-The workflow does not assume that all reads are ideal. Instead, it preserves barcode-related and sequence-related diagnostic patterns so that users can inspect them explicitly.
-
----
-
-## Known limitations
-
-CotuAmplicon is a workflow for structured processing and interpretation support.
-
-It does **not** guarantee:
-- perfect barcode assignment in all datasets
-- automatic biological truth
-- universal support for all sequencing platforms
-- automatic resolution of all problematic outputs
-
-The workflow is strongest when used within its intended scope and read together with the Wiki documentation.
-
-For a full statement of limits, see the Wiki page:
-- `Known limitations`
-
----
-
-## Citation
-
-If you use CotuAmplicon, please cite:
-
-1. the CotuAmplicon repository
-2. the associated method/application papers relevant to your use case
-
-This repository includes:
-- `CITATION.cff`
-
-If a formal release is available, cite the release version used.
-
----
-
-## License
-
-This repository includes:
-- `LICENSE`
-
-The current draft uses the MIT License.
-
-Please read the license file before reuse or redistribution.
-
----
-
-## Release and versioning
-
-This repository includes:
-- `CHANGELOG.md`
-
-For public releases, release notes should be recorded through GitHub Releases.
-
-The initial release draft text is prepared in:
-- `RELEASE-v0.1.0.md`
-
-Users should always try to match:
-- the repository version
-- the workflow scripts
-- the docs
-- the Wiki pages
-
-when interpreting results.
-
----
-
-## Recommended repository navigation
-
-If you are new to the project, use this order:
-
-### Fastest route
-1. `docs/01_installation.md`
-2. `docs/02_quick_start.md`
-3. `docs/04_step_by_step.md`
-
-### Full route
-1. README
-2. repository docs
-3. GitHub Wiki
-4. changelog and release notes
-
-### Troubleshooting route
-1. `docs/05_troubleshooting.md`
-2. Wiki `Troubleshooting`
-3. Wiki `Error index`
-4. Wiki `Decision trees`
-
----
-
-## Current project status
-
-CotuAmplicon is currently in a documentation-rich public draft stage.
-
-The project already includes:
-- workflow skeleton
-- script structure
-- docs
-- wiki framework
-- troubleshooting support
-- parameter reference
-- barcode/linker logic explanation
-- consensus/curation explanation
-- limitations statement
-- case-study pages
-
-This means the repository is already intended to be reusable by new users, not only by the original development team.
-
----
-
-## Future directions
-
-Recommended next priorities include:
-
-- adding example demo data
-- adding example outputs
-- expanding BLAST support
-- expanding reference-database support
-- adding more case studies
-- continuing to refine versioned releases
-
----
-
-## Contact and project use
-
-For reproducibility and long-term maintainability, users are encouraged to rely first on:
-- the repository docs
-- the GitHub Wiki
-- the release notes
-- the changelog
-
-If a recurring question appears, it should be added back into the documentation so that the workflow becomes more self-sufficient over time.
+- V1 targets Rocky Linux 9.6 x86_64 only. Windows/macOS/Ubuntu compatibility, containers, and CI are explicitly out of scope for this release.
+- Biological interpretation is yours: thresholds (identity, min-size, lengths) are configuration, and the pipeline makes no automatic biological claims.
+- License: MIT (see `LICENSE`). Versioning and releases: see `CHANGELOG.md` and GitHub Releases.

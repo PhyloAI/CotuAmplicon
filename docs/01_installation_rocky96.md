@@ -114,3 +114,10 @@ tools only.
 Solve conflicts, corporate proxies/mirrors, and HPC module-system notes are in
 `docs/06_troubleshooting.md`. Never install pipeline dependencies into the system
 Python, and never modify shared HPC environments — everything above is per-user.
+
+## 6. Next
+
+Proceed to `docs/02_quick_start.md` (prepare inputs → one command → first files to inspect).
+The resolved package set for this environment is recorded by the LOCK procedure
+(`envs/cotu_amplicon_rocky96.LOCK-PROCEDURE.md`); compare it with
+`conda list --explicit` if you need to prove nothing drifted.

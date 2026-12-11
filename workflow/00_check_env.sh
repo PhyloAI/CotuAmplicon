@@ -18,7 +18,8 @@
 #      run_pipeline.sh; they belong to documented independent downstream
 #      steps. Missing => WARN with that explanation, exit unchanged.
 #
-# Install suggestion (printed on failure) comes from envs/cotu_amplicon.yml.
+# Install suggestion (printed on failure) points at the V1 environment
+# definition (envs/cotu_amplicon_rocky96.yml, env name cotu_amplicon_v1).
 set -uo pipefail   # NOTE: deliberately no -e: this script must count ALL
                    # missing items and report them in one pass, then exit 1.
 
@@ -86,10 +87,10 @@ done
 if (( ERRORS > 0 )); then
   echo "[ERROR] Environment check FAILED: $ERRORS required item(s) missing (listed above). No pipeline stage was started."
   echo "        Recommended fix — create the project environment:"
-  echo "          conda env create -f envs/cotu_amplicon.yml"
-  echo "          conda activate cotu_amplicon"
+  echo "          conda create -y --strict-channel-priority -f envs/cotu_amplicon_rocky96.yml -n cotu_amplicon_v1"
+  echo "          conda activate cotu_amplicon_v1"
   echo "        Or install the required packages into the active environment:"
-  echo "          conda install -c conda-forge -c bioconda python=3.11 biopython regex pyyaml fastqc flash2 vsearch"
+  echo "          conda install -y --strict-channel-priority -c conda-forge -c bioconda python=3.11 biopython regex pyyaml fastqc flash2 vsearch"
   exit 1
 fi
 echo "[INFO] Environment check finished (all required items present)"
