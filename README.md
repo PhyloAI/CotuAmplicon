@@ -89,9 +89,13 @@ Every run writes `<outdir>/run_record/`: input manifest with SHA-256 checksums, 
 workflow/    run_pipeline.sh (main entry) + per-stage scripts + 00_check_env.sh
 scripts/     divide_amplicons.py, consensus_pick.py, curation_flags.py, pool_union.sh, trim_reads.py
 config/      config.example.yaml
+demo/        synthetic demo dataset with expected outputs (see demo/README.md)
 envs/        conda environment definitions (required + optional; LOCK procedure)
 docs/        the seven-document user guide (01..06 + this README)
 ```
+
+First run on a fresh install? Verify the software end-to-end with the built-in
+[synthetic demo](demo/README.md) before pointing the pipeline at real data.
 
 Advanced users can run any stage standalone — see [docs/04_full_workflow.md](docs/04_full_workflow.md).
 

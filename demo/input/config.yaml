@@ -1,0 +1,26 @@
+# Demo configuration — identical to code defaults; shown explicitly so the
+# demo documents every section the pipeline reads (same policy as
+# config/config.example.yaml). Thresholds are review parameters, see docs/03.
+project:
+  name: demo
+divide:
+  adapter: 14
+  barcode_mode: "5*2"
+  strict_barcode: false
+  barcode_required: false
+  # The demo data is error-free synthetic, so primer matching is deliberately
+  # EXACT (mismatch 1) to make primer_not_found deterministic. Real data keeps
+  # the code default (4) for sequencing-error slack — see demo/README.md.
+  max_primer_mismatch: 1
+  search_window_extra: 8
+trim:
+  trim5: 0
+  trim3: 10
+cluster:
+  identity: 0.97
+  strand: both
+  minsize: 5
+  topn: 1
+curation:
+  min_length: 80
+  max_n_fraction: 0.05
