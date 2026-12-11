@@ -1,0 +1,40 @@
+# CotuAmplicon V1 — REQUIRED environment, Rocky Linux 9.6 (linux-64)
+# ---------------------------------------------------------------------------
+# CANDIDATE (WP04, v1-rocky96): every pinned version below was existence-
+# verified on its channel's linux-64/noarch index via api.anaconda.org on
+# 2026-12-11 (evidence: WP04 api_evidence/*.json). The final RESOLVED set
+# (build strings + transitive versions) is produced by the strict solve on
+# the Rocky 9.6 reference machine (WP08 step 1) and recorded in
+# cotu_amplicon_rocky96.LOCK — this file is the human-readable input, the
+# lock is the reproducibility record. No version here is invented.
+#
+# Create (user-level, no root):
+#   micromamba create -y --strict-channel-priority -f envs/cotu_amplicon_rocky96.yml -n cotu_amplicon_v1
+# ---------------------------------------------------------------------------
+name: cotu_amplicon_v1
+channels:
+  - conda-forge
+  - bioconda
+channel_priority: strict
+
+dependencies:
+  # interpreter + python libraries actually imported by the pipeline
+  # (AST-verified import set: Bio, regex, yaml — WP-ENV02 four-way scan)
+  - python=3.11.13
+  - biopython=1.85
+  - regex=2025.11.3
+  - pyyaml=6.0.3
+
+  # external executables the automated pipeline calls
+  # vsearch 2.28.1 = the project's accepted pin (win-domain S-series);
+  # bioconda linux-64 build for 2.28.1 exists (verified) — runtime on
+  # Rocky 9.6 is a WP08 verification item (pin-then-run)
+  - fastqc=0.12.1
+  - flash2=2.2.00
+  - vsearch=2.28.1
+
+# NOT included here by design (taskbook WP04 separation rule):
+#   optional, best-effort QC aggregation + project decision D-02 tool,
+#   manual-downstream tools  ->  envs/cotu_amplicon_optional_rocky96.yml
+#   removed from the old envs/cotu_amplicon.yml as over-declared
+#   (zero repo usage, WP-ENV02 OBS-ENV-02): pandas, seqkit, pigz, csvkit, rich
