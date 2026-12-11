@@ -63,7 +63,9 @@ conda config --get channels channel_priority   # verify: bioconda/conda-forge pr
 ```
 
 (Or omit this section entirely — the environment files below pin channels and
-every documented `conda`/`micromamba` command carries `--strict-channel-priority`.)
+every documented `conda` command carries `--strict-channel-priority`. Conda is the
+standard tool for the whole installation and lock procedure; other environment
+managers are out of scope for the supported path.)
 
 ## 3. Create the CotuAmplicon environment
 

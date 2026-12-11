@@ -9,7 +9,7 @@
 # lock is the reproducibility record. No version here is invented.
 #
 # Create (user-level, no root):
-#   micromamba create -y --strict-channel-priority -f envs/cotu_amplicon_rocky96.yml -n cotu_amplicon_v1
+#   conda create -y --strict-channel-priority -f envs/cotu_amplicon_rocky96.yml -n cotu_amplicon_v1
 # ---------------------------------------------------------------------------
 name: cotu_amplicon_v1
 channels:
