@@ -15,10 +15,18 @@ def parse_args():
     return p.parse_args()
 
 def load_config(path):
+    # WP02: friendly, fatal config errors (same posture as divide's ConfigError);
+    # parsing semantics unchanged.
     if not path:
         return {}
-    with open(path) as fh:
-        return yaml.safe_load(fh) or {}
+    try:
+        with open(path) as fh:
+            cfg = yaml.safe_load(fh) or {}
+    except Exception as exc:
+        raise SystemExit(f"[CONFIG ERROR] cannot read --config {path}: {exc}")
+    if not isinstance(cfg, dict):
+        raise SystemExit(f"[CONFIG ERROR] --config must contain a YAML mapping at top level: {path}")
+    return cfg
 
 def main():
     args = parse_args()

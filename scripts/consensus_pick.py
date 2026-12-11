@@ -16,13 +16,26 @@ def parse_args():
     return p.parse_args()
 
 def load_config(path):
+    # WP02: friendly, fatal config errors (same posture as divide's ConfigError);
+    # parsing semantics unchanged.
     if not path:
         return {}
-    with open(path) as fh:
-        return yaml.safe_load(fh) or {}
+    try:
+        with open(path) as fh:
+            cfg = yaml.safe_load(fh) or {}
+    except Exception as exc:
+        raise SystemExit(f"[CONFIG ERROR] cannot read --config {path}: {exc}")
+    if not isinstance(cfg, dict):
+        raise SystemExit(f"[CONFIG ERROR] --config must contain a YAML mapping at top level: {path}")
+    return cfg
 
-def run(cmd: str):
-    subprocess.run(cmd, shell=True, check=True)
+def run(cmd: list):
+    # WP02: execute WITHOUT a shell (no interpolation/injection surface).
+    # Argument values are passed verbatim — the legacy single-dash vsearch
+    # flags are accepted existing behavior and are deliberately NOT altered
+    # here (their Rocky runtime coverage belongs to WP08 verification).
+    print("[CMD] " + " ".join(cmd))
+    subprocess.run(cmd, check=True)
 
 def main():
     args = parse_args()
@@ -44,10 +57,13 @@ def main():
         cons = outdir / f"{base}.cons.fasta"
         cons_min = outdir / f"{base}.cons.min.fasta"
         top = outdir / f"{base}.top.fasta"
-        run(f'vsearch -cluster_size "{fq}" -id {identity} -clusterout_sort -strand {strand} -consout "{cons}"')
-        run(f"sed -i 's/;seqs=/;size=/' \"{cons}\"")
-        run(f'vsearch --sortbysize "{cons}" --minsize {minsize} --output "{cons_min}"')
-        run(f'vsearch --sortbysize "{cons_min}" --topn {topn} --output "{top}"')
+        run(["vsearch", "-cluster_size", str(fq), "-id", str(identity),
+             "-clusterout_sort", "-strand", strand, "-consout", str(cons)])
+        run(["sed", "-i", "s/;seqs=/;size=/", str(cons)])
+        run(["vsearch", "--sortbysize", str(cons), "--minsize", str(minsize),
+             "--output", str(cons_min)])
+        run(["vsearch", "--sortbysize", str(cons_min), "--topn", str(topn),
+             "--output", str(top)])
         summary_lines.append(f"{fq.name}\t{cons.name}\t{cons_min.name}\t{top.name}")
     with open(outdir / "consensus_summary.tsv", "w") as out:
         out.write("\n".join(summary_lines) + "\n")

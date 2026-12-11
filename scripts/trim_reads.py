@@ -21,6 +21,9 @@ def detect_format(path: str) -> str:
 
 def main():
     args = parse_args()
+    import os
+    if not os.path.isfile(args.input):
+        raise SystemExit(f"[ERROR] input file not found: {args.input}")
     fmt = detect_format(args.input)
     n_total = 0
     n_kept = 0

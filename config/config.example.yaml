@@ -11,6 +11,13 @@ divide:
   max_primer_mismatch: 4
   search_window_extra: 8
 
+trim:
+  # read trimming stage (workflow/03_trim.sh); values shown are the code
+  # fallback defaults (trim5=0, trim3=10) — shown here so the example
+  # documents every section the pipeline actually reads (WP02 completeness).
+  trim5: 0
+  trim3: 10
+
 cluster:
   identity: 0.97
   strand: both
