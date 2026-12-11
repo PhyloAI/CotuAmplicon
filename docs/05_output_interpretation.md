@@ -70,7 +70,7 @@ The table is a triage list — it points at what to look at; it does not decide 
 
 ## 6. The run record as evidence
 
-`run_record/run_summary.txt` stitches the whole run together (mode, lanes, stage table with exit codes, per-lane funnels, pooled file counts). `input_manifest.tsv` + `output_manifest.tsv` (SHA-256 per file) let you re-verify later that the files you're publishing are byte-for-byte the ones this analysis produced. `software_versions.txt` pins the toolchain for the reviewers of your methods section.
+`run_record/run_summary.txt` stitches the whole run together (mode, lanes, stage table with exit codes, per-lane funnels, pooled file counts). `input_manifest.tsv` + `output_manifest.tsv` (SHA-256 per file) let you re-verify later that the files you're publishing are byte-for-byte the ones this analysis produced. The output manifest covers every regular output file except the `run_record/` itself and the actively written `logs/pipeline.log` — the latter is an execution log that keeps growing while the pipeline finishes, so it is deliberately outside the immutable checksum scope; verify it as a log, not as a checksummed deliverable. `software_versions.txt` pins the toolchain for the reviewers of your methods section.
 
 ## 7. Honest limits
 

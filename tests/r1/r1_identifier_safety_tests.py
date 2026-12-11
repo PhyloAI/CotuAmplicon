@@ -77,11 +77,23 @@ def run_divide(barcode: Path, primer: Path, merged: Path, outdir: Path, config: 
         capture_output=True, text=True)
 
 
+def _posix(p: str) -> str:
+    # Git-Bash reliably resolves POSIX-form PATH elements (empirical lesson:
+    # Windows-form elements inside an injected PATH can be skipped).
+    p = p.replace("\\", "/")
+    if len(p) >= 2 and p[1] == ":":
+        p = "/" + p[0].lower() + p[2:]
+    return p
+
+
 def run_pipeline(args, cwd: Path):
     env = dict(os.environ)
-    path_extra = [p for p in (STUBS, str(Path(WBPY).parent)) if p]
-    # bash needs ':' separators; Git-Bash accepts Windows-style path elements.
-    env["PATH"] = ":".join(path_extra + [env.get("PATH", "")])
+    # Convert the WHOLE inherited PATH: Git-Bash parses the entire string as
+    # one format (Windows ";" vs Unix ":"); mixed formats silently drop dirs.
+    inherited = [_posix(q) for q in env.get("PATH", "").split(";") if q]
+    bash_dir = _posix(os.path.dirname(BASH))
+    env["PATH"] = ":".join([_posix(p) for p in (STUBS, str(Path(WBPY).parent), bash_dir) if p]
+                           + inherited)
     bash_cmd = ['exec "' + PIPELINE.as_posix() + '" "$@"', "run_pipeline"] + args
     return subprocess.run([BASH, "--norc", "--noprofile", "-c", bash_cmd[0], bash_cmd[1],
                            *[a for a in bash_cmd[2:]]],

@@ -66,7 +66,7 @@ software_versions.txt  platform / python / modules / tools, captured at run star
 command.txt            the complete original command line
 <stage>.log            stdout+stderr per stage
 stage_status.tsv       stage, start_utc, end_utc, exit_code
-output_manifest.tsv    every output path, bytes, SHA-256
+output_manifest.tsv    every regular output path, bytes, SHA-256 — except run_record/* and the actively written logs/pipeline.log (execution log, outside the checksum scope by design)
 run_summary.txt        mode, lanes, stage table, divide funnel, pool counts
 RUN_COMPLETED          timestamp marker, written only on success
 ```

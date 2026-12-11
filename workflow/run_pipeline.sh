@@ -266,8 +266,13 @@ CUR_ARGS=(--input-dir "$OUTDIR/consensus" --outdir "$OUTDIR/reports")
 [[ -n "$CONFIG" ]] && CUR_ARGS+=(--config "$CONFIG")
 run_stage 07_curation python "$REPO_ROOT/scripts/curation_flags.py" "${CUR_ARGS[@]}"
 
-# ---- outputs manifest + summary + completion marker (WP07) -------------------
-( cd "$OUTDIR" && find . -type f ! -path "./run_record/*" -printf '%p\t%s\n' \
+# ---- outputs manifest + summary + completion marker (WP07; R1-WP03 policy) ---
+# R1-WP03 manifest scope: EVERY regular output file EXCEPT (1) anything under
+# run_record/ and (2) the actively written logs/pipeline.log. pipeline.log is
+# an execution log still growing while this manifest is produced (and beyond),
+# so it is explicitly outside the immutable output-manifest checksum scope.
+# TSV columns are unchanged: file<TAB>bytes<TAB>sha256.
+( cd "$OUTDIR" && find . -type f ! -path "./run_record/*" ! -path "./logs/pipeline.log" -printf '%p\t%s\n' \
   | while IFS=$'\t' read -r p sz; do printf '%s\t%s\t%s\n' "$p" "$sz" "$(sha256sum "$p" | cut -d" " -f1)"; done \
 ) > "$RECORD/output_manifest.tsv"
 

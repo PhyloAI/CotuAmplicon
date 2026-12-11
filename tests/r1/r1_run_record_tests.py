@@ -65,10 +65,23 @@ def tree_state(root: Path):
     return state
 
 
+def _posix(p: str) -> str:
+    # Git-Bash reliably resolves POSIX-form PATH elements (empirical lesson:
+    # Windows-form elements inside an injected PATH can be skipped).
+    p = p.replace("\\", "/")
+    if len(p) >= 2 and p[1] == ":":
+        p = "/" + p[0].lower() + p[2:]
+    return p
+
+
 def run_pipeline(args, cwd: Path):
     env = dict(os.environ)
-    path_extra = [p for p in (STUBS, str(Path(WBPY).parent)) if p]
-    env["PATH"] = ":".join(path_extra + [env.get("PATH", "")])
+    # Convert the WHOLE inherited PATH: Git-Bash parses the entire string as
+    # one format (Windows ";" vs Unix ":"); mixed formats silently drop dirs.
+    inherited = [_posix(q) for q in env.get("PATH", "").split(";") if q]
+    bash_dir = _posix(os.path.dirname(BASH))
+    env["PATH"] = ":".join([_posix(p) for p in (STUBS, str(Path(WBPY).parent), bash_dir) if p]
+                           + inherited)
     return subprocess.run([BASH, "--norc", "--noprofile", "-c",
                            'exec "' + PIPELINE.as_posix() + '" "$@"', "run_pipeline"] + args,
                           capture_output=True, text=True, env=env, cwd=str(cwd))
