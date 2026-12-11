@@ -51,14 +51,33 @@ KNOWN_DIVIDE_OUTPUTS = {
 # ---------------------------------------------------------------------------
 # A1-R1 ownership manifest (WP01): --force replacement is authorized ONLY by a
 # valid manifest written after a fully successful divide run, plus a complete
-# preflight verification of the whole output tree. No recursive deletion of an
-# unverified tree is ever performed.
+# preflight verification of the whole output tree. Since A1-R1.1 the policy is
+# stronger still: NO recursive deletion of ANY tree is ever performed — the
+# verified previous generation is quarantined by MOVING it (see below).
 OWNERSHIP_MANIFEST_NAME = "divide_ownership_manifest.json"
 OWNERSHIP_MANIFEST_VERSION = 1
 REQUIRED_OUTPUT_DIRS = ["BARCODE", "GENE", "BARCODE-GENE", "BARCODE-MISSING-GENE", "wrong", "logs"]
 REQUIRED_OUTPUT_FILES = ["divide_summary.tsv", "barcode_info.tsv",
                          "barcode_sequence_info.tsv", "primer_info.tsv"]
-POLICY_LABEL = "B+ R1 ownership-manifest policy (phase2-wave1-r1)"
+POLICY_LABEL = "B+ R1.1 quarantine-before-cleanup policy (phase2-wave1-r1.1)"
+QUARANTINE_ROOT_NAME = ".divide-quarantine"
+
+# ---------------------------------------------------------------------------
+# A1-R1.1 (WP01) final-deletion-safety revision, layered on the R1 manifest:
+#  * TOCTOU gate — the whole tree is RE-VERIFIED against the manifest at swap
+#    time (finalize_replacement), i.e. after the prepare_output_dir preflight.
+#    Files created by an external process between the two verifications cause
+#    a zero-change refusal instead of being displaced or deleted.
+#  * Quarantine-before-cleanup — the re-verified previous generation is MOVED
+#    to "<parent>/.divide-quarantine/<name>.divide-previous-<run>" and kept
+#    there indefinitely. This tool performs NO recursive deletion of any
+#    output tree. Quarantine cleanup is a separate, explicit, user-performed
+#    operation; --force never removes quarantined history.
+#  * Positioning — the manifest is a CONSISTENCY VERIFICATION tool (detects
+#    drift, foreign or modified content), NOT anti-adversary authentication.
+#    An attacker able to write into the tree between verification and the
+#    rename is out of scope of application-level checks; OS-level permissions
+#    are the boundary (documented in the ownership-manifest specification).
 
 
 class ConfigError(Exception):
@@ -160,7 +179,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("-p", "--primer-file", required=True, help="CSV file with columns: gene,forward,reverse")
     parser.add_argument("-o", "--output", required=True, help="Output directory")
     parser.add_argument("--config", default=None, help="Optional YAML config file (section: divide). Precedence: CLI > config > code default")
-    parser.add_argument("--force", action="store_true", help="Explicitly replace a previous divide output tree inside an existing --output directory. Only files created by a previous divide run are ever removed; the run aborts (and lists them) if any other file is present. Never removes anything silently.")
+    parser.add_argument("--force", action="store_true", help="Explicitly replace a previous divide output tree inside an existing --output directory. Replacement requires a valid ownership manifest plus a complete-tree verification BOTH at preflight and again at swap time (TOCTOU gate). The verified previous output is MOVED to a quarantine directory (.divide-quarantine/) and NEVER deleted by this tool; quarantined history is retained indefinitely and is never cleaned by --force. Any foreign, modified or unverifiable content causes refusal with zero changes.")
     parser.add_argument("-a", "--adapter", type=int, default=None, help="Length of linker/adapter sequence between barcode and primer [code default: 14]")
     parser.add_argument("-m", "--mode", default=None, help="Barcode mode, e.g. 5*2 or 10*1 [code default: 5*2]")
     parser.add_argument("--max-mismatch", type=int, default=None, help="Maximum allowed mismatches in primer detection [code default: 4]")
@@ -199,11 +218,16 @@ def prepare_output_dir(path: Path, force: bool = False) -> None:
                                    new outputs are BUILT IN A STAGING directory
                                    (returned to the caller) and the previous
                                    output at `path` is preserved until the new
-                                   run fully succeeds (finalize_replacement).
-                                   Any verification issue -> fatal refusal with
-                                   ZERO changes. Trees from before the manifest
-                                   existed (legacy Wave-1 or earlier outputs)
-                                   are never assumed to be divide output.
+                                   run fully succeeds. finalize_replacement()
+                                   then RE-VERIFIES the whole tree at swap
+                                   time (A1-R1.1 TOCTOU gate) and MOVES it —
+                                   never deletes it — into a quarantine
+                                   directory (.divide-quarantine/). Any
+                                   verification issue at preflight OR at swap
+                                   time -> fatal refusal with ZERO changes.
+                                   Trees from before the manifest existed
+                                   (legacy Wave-1 or earlier outputs) are
+                                   never assumed to be divide output.
     """
     if not path.exists():
         path.mkdir(parents=True, exist_ok=True)
@@ -272,14 +296,26 @@ def prepare_output_dir(path: Path, force: bool = False) -> None:
 
 
 def finalize_replacement(path: Path, staging: Path) -> None:
-    """Swap staging -> final after a fully successful run, preserving the
-    previous output until the new one is complete.
+    """Swap staging -> final after a fully successful run (A1-R1.1:
+    quarantine-before-cleanup — the previous generation is NEVER deleted).
+
+    R1.1 changes (WP01):
+    * TOCTOU gate: the tree originally at `path` is RE-VERIFIED in full
+      against its manifest AFTER being moved aside. Files created by an
+      external process between the prepare_output_dir() preflight and this
+      finalization step are detected here; the swap is then refused and the
+      tree is restored at its original location with ZERO deletions.
+    * The re-verified previous output is MOVED (not deleted) to a unique
+      quarantine directory "<parent>/.divide-quarantine/<name>.divide-previous-<run>"
+      and kept there indefinitely. This tool never deletes quarantined
+      content; cleanup is a separate, explicit, user-performed operation,
+      and --force never cleans quarantined history.
 
     Filesystem semantics are honestly bounded: each os.rename() below is
     atomic on the same volume (POSIX rename / Windows MoveFile on the same
-    drive), but the two-step swap has a tiny window in which `path` does not
-    exist. A failure between the renames rolls `aside` back to `path`.
-    Universal atomicity across all filesystems is NOT claimed.
+    drive), but the swap has a tiny window in which `path` does not exist.
+    A failure after the re-verification restores the previous output at
+    `path`. Universal atomicity across all filesystems is NOT claimed.
     """
     run_tag = staging.name.split(".divide-staging-")[-1]
     aside = path.with_name(path.name + f".divide-previous-{run_tag}")
@@ -289,18 +325,67 @@ def finalize_replacement(path: Path, staging: Path) -> None:
             "        No files were modified."
         )
     os.rename(path, aside)
+
+    # --- A1-R1.1 TOCTOU gate: authoritative full re-verification at swap time.
+    # Anything that appeared (or changed) after the preflight refusal-check
+    # invalidates the replacement; nothing is lost, nothing is displaced.
+    issues, _manifest = verify_ownership(aside)
+    if issues:
+        try:
+            os.rename(aside, path)  # restore exactly what was found (intruders included)
+        except OSError as exc:
+            raise SystemExit(
+                f"[ERROR] CRITICAL: tree changed after preflight AND restore failed: {exc}\n"
+                f"        The previous output is at {aside}. NOTHING was deleted.\n"
+                f"        Staging output at {staging}. Inspect and resolve manually."
+            )
+        shown = "\n".join(f"          - {msg}" for msg in issues[:10])
+        more = f"\n          - … and {len(issues) - 10} further issue(s)" if len(issues) > 10 else ""
+        raise SystemExit(
+            f"[ERROR] --force replacement refused at finalization: the output tree changed\n"
+            f"        after the preflight verification (TOCTOU detected):\n{shown}{more}\n"
+            f"        The tree has been restored UNTOUCHED at {path}; staging output remains\n"
+            f"        at {staging} for inspection.\n"
+            "        Nothing was moved to quarantine and nothing was deleted."
+        )
+
+    # --- A1-R1.1 quarantine-before-cleanup: retire the re-verified previous
+    # generation by MOVING it — never deleting it — to a unique quarantine dir.
+    quarantine_root = path.parent / QUARANTINE_ROOT_NAME
+    quarantine_dir = quarantine_root / (path.name + f".divide-previous-{run_tag}")
+    quarantine_note = None
+    try:
+        quarantine_root.mkdir(parents=True, exist_ok=True)
+        if quarantine_dir.exists():  # uuid run_tag collision guard; never overwrite
+            quarantine_dir = quarantine_root / (path.name + f".divide-previous-{run_tag}-dup{uuid.uuid4().hex[:4]}")
+        os.rename(aside, quarantine_dir)
+    except OSError as exc:
+        quarantine_note = (
+            f"[WARN] automatic quarantine move failed ({exc}); the re-verified previous\n"
+            f"        output is left in place at {aside}. NOTHING was deleted — move it\n"
+            f"        yourself before the next replacement.")
     try:
         os.rename(staging, path)
     except OSError as exc:
-        os.rename(aside, path)  # roll back — previous output restored at its original path
+        restore_src = aside if quarantine_note is not None else quarantine_dir
+        try:
+            os.rename(restore_src, path)
+        except OSError as exc2:
+            raise SystemExit(
+                f"[ERROR] CRITICAL: replacement failed ({exc}) and restore failed ({exc2}).\n"
+                f"        Previous output is at {restore_src}; staging at {staging}.\n"
+                "        NOTHING was deleted. Resolve manually.")
         raise SystemExit(
             f"[ERROR] replacement failed ({exc}); the previous output has been restored to\n"
             f"        {path}. Staging output remains at {staging} for inspection.\n"
-            "        No files were deleted."
-        )
-    shutil.rmtree(aside)
-    print(f"[INFO] --force: replaced previous divide output inside {path} "
-          f"(ownership-verified replacement; previous output removed only after the new run completed)",
+            "        No files were deleted.")
+    if quarantine_note:
+        print(quarantine_note, file=sys.stderr)
+    retired = aside if quarantine_note is not None else quarantine_dir
+    print(f"[INFO] --force: previous divide output was re-verified at swap time and MOVED "
+          f"(not deleted) to {retired}\n"
+          "        Quarantined output is retained indefinitely; cleanup is a separate,\n"
+          "        explicit user action. --force never cleans quarantined history.",
           file=sys.stderr)
 
 
