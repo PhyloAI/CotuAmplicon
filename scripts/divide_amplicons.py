@@ -21,6 +21,11 @@ import regex as re
 from Bio import SeqIO
 from Bio.SeqRecord import SeqRecord
 
+# R1-WP01: shared identifier-validation module (single source of truth, same
+# directory). workflow/run_pipeline.sh uses the SAME module via its CLI.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import validate_identifier as vid  # noqa: E402
+
 
 # ---------------------------------------------------------------------------
 # Configuration layer (A2) — precedence: CLI > config file (YAML `divide:`) > code default.
@@ -724,14 +729,28 @@ def main() -> None:
     search_window_extra = settings["search_window_extra"]
 
     final_outdir = Path(args.output)
+
+    # R1-WP01: validate identifier tables BEFORE prepare_output_dir() and
+    # before ANY output directory/file is created (zero-change refusal).
+    # Loading is moved ahead of prepare_output_dir() unchanged; the
+    # validation module reads the same tables through its own parser so the
+    # policy lives in exactly one place (scripts/validate_identifier.py).
+    barcode_map = read_barcode_csv(args.barcode_file)
+    primer_records = read_primer_csv(args.primer_file, max_mismatch)
+    table_errors = vid.validate_tables(args.barcode_file, args.primer_file)
+    if table_errors:
+        for e in table_errors:
+            print(f"[IDENTIFIER ERROR] {e}", file=sys.stderr)
+        raise SystemExit(
+            f"[IDENTIFIER ERROR] {len(table_errors)} identifier validation problem(s) "
+            f"in the input tables; input rejected, no output was created.")
+
     staging = prepare_output_dir(final_outdir, force=args.force)
     outdir = staging if staging is not None else final_outdir
 
     barcode_len, repeat = parse_mode(barcode_mode)
     barcode_full_len = barcode_len * repeat
 
-    barcode_map = read_barcode_csv(args.barcode_file)
-    primer_records = read_primer_csv(args.primer_file, max_mismatch)
     merged_path = normalize_input_files(args.input, outdir, args.flash_tool)
 
     wrong_barcode_path = outdir / "wrong" / "barcode_wrong.fastq"

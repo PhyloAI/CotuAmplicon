@@ -39,7 +39,8 @@ Usage (multi-lane, pooled):
     --barcode config/barcode.csv --primer config/primer.csv \
     --outdir results [--config ...] [--flash-tool ...] [--force]
 
-  --lane NAME:R1:R2   one per lane (repeatable); NAME must be filesystem-safe.
+  --lane NAME:R1:R2   one per lane (repeatable); NAME must satisfy the V1
+                      identifier policy (scripts/validate_identifier.py).
                       Per-lane outputs: <outdir>/lanes/<NAME>/...
                       Pool:             <outdir>/pooled/BARCODE-GENE
   --config   YAML file; divide/trim/cluster/curation sections are honored
@@ -88,15 +89,17 @@ check_file() { [[ -r "$1" ]] || { echo "[ERROR] input not found or unreadable: $
 if [[ "$MODE" == "single" ]]; then
   check_file "$R1"; check_file "$R2"
 else
-  for spec in "${LANES[@]}"; do
-    IFS=':' read -r ln lr1 lr2 <<< "$spec"
-    if [[ -z "$ln" || -z "$lr1" || -z "$lr2" ]]; then
-      echo "[ERROR] malformed --lane '$spec' (expected NAME:R1:R2)"; INPUT_ERRORS=1; continue
-    fi
-    check_file "$lr1"; check_file "$lr2"
-  done
+  # R1-WP01: lane specification validation (three fields, lane-name policy,
+  # case-sensitive duplicate rejection, readable reads) lives ONLY in
+  # scripts/validate_identifier.py — the Bash side just invokes and gates.
+  python "$REPO_ROOT/scripts/validate_identifier.py" lane "${LANES[@]}" || INPUT_ERRORS=1
 fi
 check_file "$BARCODE"; check_file "$PRIMER"
+# R1-WP01: same identifier-table validation as divide_amplicons.py performs,
+# run here BEFORE --outdir is created (shared single-source module, CLI mode).
+if [[ -r "$BARCODE" && -r "$PRIMER" ]]; then
+  python "$REPO_ROOT/scripts/validate_identifier.py" tables "$BARCODE" "$PRIMER" || INPUT_ERRORS=1
+fi
 if [[ -n "$CONFIG" && ! -r "$CONFIG" ]]; then
   echo "[ERROR] --config not found or unreadable: $CONFIG"; INPUT_ERRORS=1
 fi
