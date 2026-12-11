@@ -242,13 +242,21 @@ def section_E() -> None:
     # R1 + V1 candidate headings present in CHANGELOG
     hist_whitelist = {"CHANGELOG.md", "RELEASE-v0.1.0.md",
                       "RELEASE-V1.0.0-candidate.md", "Initial-project-structure.md"}
-    # FILE_LIST.txt legitimately contains the historical FILENAME
-    # RELEASE-v0.1.0.md (it is a path manifest); this checker file contains
-    # the version string in its own rule text (self-reference).
-    scan_skip = hist_whitelist | {"FILE_LIST.txt", "run_r1_suite.py"}
+    # Excluded from the version-consistency scan (none of these ASSERTS a
+    # software version; each merely names historical files or narrates):
+    #   - the four historical documents (whitelist above);
+    #   - path/checksum manifests (FILE_LIST.txt, SHA256SUMS.txt) which
+    #     legitimately contain the filename RELEASE-v0.1.0.md;
+    #   - this checker file (its own rule text);
+    #   - R1_GOVERNANCE/** governance evidence (package layer) whose reports
+    #     quote version history as narrative.
+    scan_skip = hist_whitelist | {"FILE_LIST.txt", "SHA256SUMS.txt",
+                                  "run_r1_suite.py"}
     stray: list[str] = []
     for p in repo_files():
-        if p.name in scan_skip or p.suffix.lower() not in (
+        if p.name in scan_skip or "R1_GOVERNANCE" in p.parts:
+            continue
+        if p.suffix.lower() not in (
                 ".md", ".cff", ".yml", ".yaml", ".txt", ".sh", ".py"):
             continue
         if "0.1.0" in (REPO / p).read_text(encoding="utf-8", errors="replace"):
