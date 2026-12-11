@@ -81,7 +81,7 @@ Reading guide: [docs/05_output_interpretation.md](docs/05_output_interpretation.
 
 ## The run record (reproducibility)
 
-Every run writes `<outdir>/run_record/`: input manifest with SHA-256 checksums, config snapshot, software versions, the full command line, per-stage logs, per-stage exit codes, an output manifest with checksums, and a summary. A completed run is never silently overwritten — re-running into it stops with an explanatory error; an interrupted run may be resumed (old logs are kept, new ones get a `.retry` suffix). Superseded divide/pool generations are moved to `.divide-quarantine/` / `.pool-quarantine/`, never deleted.
+Every run writes `<outdir>/run_record/`: input manifest with SHA-256 checksums, config snapshot, software versions, the full command line, per-stage logs, per-stage exit codes, an output manifest with checksums, and a summary. Every invocation requires a NEW (or completely empty) output directory; re-using a directory that holds any content — completed or interrupted run included — is refused before anything is modified. An interrupted run is preserved as an immutable execution record. To repeat the analysis, use a new output directory. The previous run directory must not be reused or automatically cleaned. Superseded divide/pool generations (direct tool use with `--force`) are moved to `.divide-quarantine/` / `.pool-quarantine/`, never deleted.
 
 ## Repository layout
 

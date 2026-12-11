@@ -24,9 +24,9 @@ Organized by where a problem shows up. Each entry: what you see → what it mean
 
 **`input not found or unreadable: <path>`** — path typo, permissions, or the file was moved. Fix the path; the run refuses before creating any output.
 
-**`this --outdir already holds a COMPLETED run`** — by design. A finished analysis is never overwritten. Use a new `--outdir`. To redo only the division step in place: run `scripts/divide_amplicons.py … --force` (previous generation goes to `.divide-quarantine/`, nothing deleted).
+**`this --outdir holds a COMPLETED run`** / **`holds an INTERRUPTED run record`** / **`already exists and is NOT empty`** — by design. Every pipeline invocation requires a new (or completely empty) output directory; the existing directory was refused untouched, nothing was created, modified, or removed. An interrupted run is preserved as an immutable execution record. To repeat the analysis, use a new output directory. The previous run directory must not be reused or automatically cleaned. To redo only the division step of a layout with the standalone tool: run `scripts/divide_amplicons.py … --force` (previous generation goes to `.divide-quarantine/`, nothing deleted).
 
-**`[WARN] incomplete run_record found`** — a previous run was interrupted in this outdir. Continuing is allowed: old logs are preserved, new ones append `.retry`. Start a fresh `--outdir` instead if you want a clean record.
+**Pipeline stopped mid-run (interrupted)** — the run record under `<outdir>/run_record/` stays exactly as it was; it is an immutable execution record of that invocation (metadata and stage logs belong to the same run). Do not resume into it and do not edit it: re-run with a new `--outdir`. (The former `.retry` same-directory appendage behavior was removed by design in the R1 correction; every record directory belongs to exactly one invocation.)
 
 ## 3. During the run: reading failures
 

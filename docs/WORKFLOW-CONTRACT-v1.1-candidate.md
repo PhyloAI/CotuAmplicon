@@ -104,7 +104,7 @@ input_manifest.tsv      every input file: path, bytes, sha256
 config_snapshot.yaml    copy of --config, or an explicit "no config" comment
 software_versions.txt   platform, python, module versions, tool versions at run start
 command.txt             FULL original command line (captured before parsing)
-<stage>.log             per-stage stdout+stderr (`.retry` suffix appended on a retried stage)
+<stage>.log             per-stage stdout+stderr (the run record is always fresh: a new or completely empty --outdir is enforced)
 stage_status.tsv        stage, start_utc, end_utc, exit_code (one row per stage)
 output_manifest.tsv     every output file (excluding run_record): path, bytes, sha256
 run_summary.txt         mode, lanes, consensus input, stage table, divide funnel, pool counts
@@ -123,8 +123,8 @@ RUN_COMPLETED           completion marker with UTC timestamp (written last)
 
 Pipeline runs `set -euo pipefail` and wraps every stage in a runner that captures the stage exit code, records it in `stage_status.tsv`, prints `[ERROR] stage '<name>' failed (exit N). Full log: …` and exits with the SAME code N (taskbook §2 requirement: error codes preserved, not masked).
 
-- Pre-flight: mode exclusion violation, malformed `--lane`, missing/unreadable input or config → `[ERROR]` per problem, exit 1, NOTHING created (verified incl. no `--outdir` skeleton).
-- Completed-run guard: `--outdir` holding `run_record/RUN_COMPLETED` → explicit refusal with guidance, exit 1, zero changes.
+- Pre-flight: mode exclusion violation, malformed `--lane` or lane-name policy violation or duplicate lane names (validated via `scripts/validate_identifier.py`, the single source), invalid sample/gene identifiers or composite output-filename collisions in the tables (same shared validator), missing/unreadable input or config → `[ERROR]` per problem, exit 1, NOTHING created (verified incl. no `--outdir` skeleton).
+- New-directory guard (R1-WP02): `--outdir` containing ANY file or subdirectory — including any `run_record/`, completed OR interrupted — → explicit refusal with guidance, exit 1, zero changes. Accepted: non-existing or completely empty `--outdir`.
 - Environment gate: missing required (python, fastqc, vsearch, flash2|flash) or required python module (regex, Bio, yaml) → `[ERROR]` list + conda fix suggestion, exit 1 BEFORE compute. Optional (multiqc, mafft) and manual-downstream (blastn/makeblastdb) → `[WARN]`, run proceeds.
 - Empty merge (merger exit 0, no extendedFrags content) → explicit `[ERROR]` + hint, exit 1.
 - Divide with non-empty `divided/` without `--force` → fatal refusal listing contents, nothing touched.
@@ -135,9 +135,9 @@ Pipeline runs `set -euo pipefail` and wraps every stage in a runner that capture
 
 ## 8. Re-run behavior
 
-- A COMPLETED run is immutable by default: re-using its `--outdir` is REFUSED (see §7). Choose a new `--outdir`.
-- An INTERRUPTED run (run_record present, no RUN_COMPLETED) may be resumed into the same `--outdir`: a `[WARN]` names the preserved record directory and new stage logs are appended with a `.retry` suffix; nothing in the old record is deleted or overwritten.
-- Stage outputs themselves (qc/merged/trimmed) are stage-level-overwritten by the tools when re-running into a fresh-but-partial outdir; the A1-protected object is **`divided/` only** (refuse, or `--force` manifest-verified quarantine-before-replacement). Pooling is generation-safe with quarantine (B5): a pre-existing pool generation is MOVED into `.pool-quarantine/` before the new one activates.
+- **One invocation = one output directory (R1-WP02).** Every pipeline invocation must use a NEW (or completely empty) `--outdir`. Re-using a directory that holds ANY content — a completed run, an interrupted run, or arbitrary files — is REFUSED before anything is created or modified (see §7).
+- An interrupted run is preserved as an immutable execution record. To repeat the analysis, use a new output directory. The previous run directory must not be reused or automatically cleaned. (There is deliberately NO in-place resume and NO automatic cleanup in V1; the former `.retry` appendage policy is removed.)
+- The A1-protected object inside a SINGLE run is **`divided/`** (refuse, or `--force` manifest-verified quarantine-before-replacement) — this applies to divide being invoked directly on that run's layout, not to pipeline re-entry. Pooling is generation-safe with quarantine (B5): a pre-existing pool generation is MOVED into `.pool-quarantine/` before the new one activates.
 - `--force` NEVER deletes anything: superseded generations live under `.divide-quarantine/` / `.pool-quarantine/` until the USER cleans them explicitly.
 
 ## 9. Planned, NOT operational (must never be documented as usable until verified at the claimed layer)
@@ -157,3 +157,4 @@ Windows/macOS/Ubuntu behavior, multi-platform CI, containers, automatic biologic
 |---|---|---|
 | v1.0-candidate | WP03 @ branch post-`f05edae` | First contract: single-unit pipeline, 8 elements, §9 listed multi-lane wiring and run records as planned. |
 | v1.1-candidate | WP06/WP07 @ `0d9679c` | `--lane NAME:R1:R2` multi-lane mode with per-lane layout + zero-change pool_union.sh wiring (input contract matched exactly, pooling NOT re-implemented); run_record structure (9 elements) incl. command.txt full-argv capture fix; completed-run refusal + interrupted-run `.retry` policy; stage-exit-code propagation wording; failure-condition updates; §9 reduced to runtime/LOCK/domain items. Source-level verification evidence: WP06/WP07 reports (project directory), stub-assisted smoke (10 lane stages + 05_pool exit 0, pooled union byte-verified; 6 governance refusal tests; single-mode regression). |
+| v1.2-candidate | R1-WP01/R1-WP02 @ branch `v1-rocky96-r1-bounded-correction` | R1 bounded correction (document filename kept at v1.1-candidate to preserve inbound links; this row carries the version): §7 pre-flight extended with identifier/lane validation via the new single-source module `scripts/validate_identifier.py`; §8 REPLACED — one-invocation-one-new-output-directory policy, interrupted runs are immutable execution records (in-place resume and `.retry` appendage REMOVED, automatic cleanup explicitly out of scope); run-record metadata files written via temp-file + atomic rename. Evidence: R1-WP01 report (15/15 incl. zero-change tree proofs), R1-WP02 report (8/8 synthetic interrupted-run matrix) in the R1 project directory. |

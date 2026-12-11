@@ -76,4 +76,4 @@ Unknown keys are reported (`[WARN]`) and ignored. These are scientific review pa
 - [ ] `primer.csv` starts with `gene,forward,reverse`; gene names contain no path-hostile characters.
 - [ ] `--config` sections/keys match the table above (watch for `[WARN] unknown key` in the log).
 - [ ] Multi-lane: each `NAME` unique, no `:`/spaces, paths point at existing readable files.
-- [ ] `--outdir` points at a fresh (or interrupted-only) directory — completed runs are never overwritten.
+- [ ] `--outdir` points at a NEW (non-existing) or completely EMPTY directory — any directory holding content (completed or interrupted run, or other files) is refused untouched.

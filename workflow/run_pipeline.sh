@@ -13,8 +13,12 @@
 #
 # Every run writes a complete run record under <outdir>/run_record/ (input
 # manifest + checksums, config snapshot, software versions, commands,
-# per-stage logs, stage exit codes, output manifest, summary) and NEVER
-# silently overwrites a previous completed run.
+# per-stage logs, stage exit codes, output manifest, summary).
+# R1-WP02 policy: EVERY invocation requires a NEW (or completely empty)
+# output directory. An interrupted run is preserved as an immutable
+# execution record: it cannot be resumed in place and is never cleaned or
+# overwritten automatically. To repeat the analysis, use a new output
+# directory.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,6 +53,8 @@ Usage (multi-lane, pooled):
              generation via the A1 ownership-manifest quarantine policy
              (verified, MOVED to .divide-quarantine/, never deleted).
   Every completed run leaves a full record under <outdir>/run_record/.
+  --outdir must be NEW or completely empty; an existing (interrupted or
+  completed) run directory is rejected untouched — use a new --outdir.
 EOF
 }
 
@@ -108,18 +114,37 @@ if [[ "$INPUT_ERRORS" -ne 0 ]]; then
   exit 1
 fi
 
-# ---- run-record guard: never silently overwrite a completed run (WP07) ------
+# ---- output-directory policy (R1-WP02): one invocation, one new directory ---
+# Accepted: (1) --outdir does not exist; (2) --outdir exists and is COMPLETELY
+# EMPTY. Rejected (BEFORE anything is created or modified): --outdir contains
+# ANY file or subdirectory — including ANY run_record/, whether the previous
+# run COMPLETED or was INTERRUPTED. An interrupted run is preserved as an
+# immutable execution record: no in-place resume, no .retry log appendage,
+# no automatic cleanup. To repeat the analysis, use a new output directory.
 RECORD="$OUTDIR/run_record"
-if [[ -e "$RECORD/RUN_COMPLETED" ]]; then
-  echo "[ERROR] this --outdir already holds a COMPLETED run (see $RECORD/RUN_COMPLETED)."
-  echo "        Choose a new --outdir. To re-run only the divide stage of an"
-  echo "        existing single-unit layout, run scripts/divide_amplicons.py"
-  echo "        directly with --force (A1 quarantine policy applies)."
+if [[ -e "$OUTDIR" && ! -d "$OUTDIR" ]]; then
+  echo "[ERROR] --outdir exists but is not a directory: $OUTDIR"
   exit 1
 fi
-if [[ -d "$RECORD" ]]; then
-  echo "[WARN] incomplete run_record found (previous run interrupted?); its logs will be"
-  echo "       kept and new stage logs appended with a .retry suffix: $RECORD"
+if [[ -d "$OUTDIR" ]]; then
+  if [[ -e "$RECORD" ]]; then
+    if [[ -e "$RECORD/RUN_COMPLETED" ]]; then
+      echo "[ERROR] this --outdir holds a COMPLETED run ($RECORD/RUN_COMPLETED)."
+    else
+      echo "[ERROR] this --outdir holds an INTERRUPTED run record ($RECORD)."
+      echo "        An interrupted run is preserved as an immutable execution record."
+    fi
+    echo "        To repeat the analysis, use a NEW --outdir. This directory was"
+    echo "        NOT modified and NOTHING was created or removed."
+    exit 1
+  fi
+  if [[ -n "$(ls -A -- "$OUTDIR")" ]]; then
+    echo "[ERROR] this --outdir already exists and is NOT empty: $OUTDIR"
+    echo "        Every pipeline invocation must use a new (or completely empty)"
+    echo "        output directory. Use a NEW --outdir. This directory was NOT"
+    echo "        modified and NOTHING was created or removed."
+    exit 1
+  fi
 fi
 
 mkdir -p "$OUTDIR"/{logs,qc,merged,trimmed,divided,consensus,reports,tmp} "$RECORD"
@@ -130,12 +155,14 @@ echo "[INFO] CotuAmplicon pipeline run ($MODE mode)"
 date
 
 # ---- stage runner: per-stage log + exit code + status table (WP07) ----------
+# R1-WP02: the run record is guaranteed fresh (new/empty --outdir enforced
+# above), so stage_status.tsv is created here and NEVER appended-to across
+# invocations; the old .retry log suffix behavior is removed.
 STAGE_STATUS="$RECORD/stage_status.tsv"
-[[ -s "$STAGE_STATUS" ]] || printf 'stage\tstart_utc\tend_utc\texit_code\n' > "$STAGE_STATUS"
+printf 'stage\tstart_utc\tend_utc\texit_code\n' > "$STAGE_STATUS"
 run_stage() {
   local name="$1"; shift
   local s e rc log="$RECORD/$name.log"
-  [[ -e "$log" ]] && log="$RECORD/$name.retry.$(date -u +%H%M%S).log"
   printf '[CMD] %s\n' "$*" | tee "$log"
   s="$(date -u +%FT%TZ)"
   set +e; "$@" >> "$log" 2>&1; rc=$?; set -e
@@ -164,9 +191,16 @@ sha_of() { sha256sum "$1" | cut -d' ' -f1; }
   printf '%s\t%s\t%s\n' "$BARCODE" "$(stat -c%s "$BARCODE")" "$(sha_of "$BARCODE")"
   printf '%s\t%s\t%s\n' "$PRIMER" "$(stat -c%s "$PRIMER")" "$(sha_of "$PRIMER")"
   [[ -n "$CONFIG" ]] && printf '%s\t%s\t%s\n' "$CONFIG" "$(stat -c%s "$CONFIG")" "$(sha_of "$CONFIG")"
-} > "$RECORD/input_manifest.tsv"
+} > "$RECORD/input_manifest.tsv.tmp"
+mv "$RECORD/input_manifest.tsv.tmp" "$RECORD/input_manifest.tsv"   # atomic (R1-WP02)
 
-if [[ -n "$CONFIG" ]]; then cp -p "$CONFIG" "$RECORD/config_snapshot.yaml"; else printf '# no --config supplied; code defaults + CLI flags apply\n' > "$RECORD/config_snapshot.yaml"; fi
+# R1-WP02: critical metadata is staged to .tmp and atomically renamed, so a
+# crashed write can never leave a half-written record file in place.
+if [[ -n "$CONFIG" ]]; then cp -p "$CONFIG" "$RECORD/config_snapshot.yaml.tmp" \
+    && mv "$RECORD/config_snapshot.yaml.tmp" "$RECORD/config_snapshot.yaml"
+else printf '# no --config supplied; code defaults + CLI flags apply\n' > "$RECORD/config_snapshot.yaml.tmp" \
+    && mv "$RECORD/config_snapshot.yaml.tmp" "$RECORD/config_snapshot.yaml"
+fi
 
 { echo "# software versions (recorded at run start)"
   echo "## platform"; uname -a; grep PRETTY_NAME /etc/os-release 2>/dev/null || true
@@ -175,9 +209,11 @@ if [[ -n "$CONFIG" ]]; then cp -p "$CONFIG" "$RECORD/config_snapshot.yaml"; else
   echo "## vsearch"; vsearch --version 2>&1 | head -2 || true
   echo "## fastqc"; fastqc --version 2>&1 || true
   echo "## flash"; if [[ -n "$FLASH_TOOL" ]]; then echo "user-selected: $FLASH_TOOL"; elif command -v flash2 >/dev/null 2>&1; then echo "flash2 will be used (auto)"; elif command -v flash >/dev/null 2>&1; then echo "flash will be used (auto)"; else echo "none (merge stage will fail)"; fi
-} > "$RECORD/software_versions.txt"
+} > "$RECORD/software_versions.txt.tmp"
+mv "$RECORD/software_versions.txt.tmp" "$RECORD/software_versions.txt"   # atomic (R1-WP02)
 
-{ printf '%s' "$0"; for a in "${ORIG_ARGS[@]}"; do printf ' %q' "$a"; done; printf '\n'; } > "$RECORD/command.txt"
+{ printf '%s' "$0"; for a in "${ORIG_ARGS[@]}"; do printf ' %q' "$a"; done; printf '\n'; } > "$RECORD/command.txt.tmp"
+mv "$RECORD/command.txt.tmp" "$RECORD/command.txt"   # atomic (R1-WP02); full original arguments preserved
 
 # ---- stages ------------------------------------------------------------------
 run_stage 00_check_env bash "$REPO_ROOT/workflow/00_check_env.sh"

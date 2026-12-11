@@ -73,9 +73,9 @@ RUN_COMPLETED          timestamp marker, written only on success
 
 ## 6. Re-runs, `--force`, and quarantine
 
-- **Completed run** (`RUN_COMPLETED` present): re-using that `--outdir` is refused; choose a new one. This is a deliberate protection, not a bug.
-- **Interrupted run** (no marker): re-running into the same `--outdir` is allowed; a `[WARN]` names the kept record and fresh stage logs append with `.retry` — old logs are never overwritten.
-- **`--force`** affects only the divide stage, and only under the A1 ownership-manifest policy: with a valid `divide_ownership_manifest.json` and no tree drift, the previous `divided/` generation is **moved** (never deleted) to `.divide-quarantine/` and replaced. Any foreign/modified/symlinked file → fatal refusal, nothing touched.
+- **One invocation = one output directory.** `--outdir` must be new (non-existing) or completely empty. Any directory that already holds files or subdirectories is refused untouched — this includes completed runs (`RUN_COMPLETED` present) AND interrupted runs (record without the marker). This is a deliberate protection, not a bug.
+- **Interrupted run**: an interrupted run is preserved as an immutable execution record. To repeat the analysis, use a new output directory. The previous run directory must not be reused or automatically cleaned. (V1 deliberately provides no in-place resume and no automatic cleanup; stage logs always belong to exactly one invocation.)
+- **`--force`** affects only the divide TOOL when invoked standalone (§7), and only under the A1 ownership-manifest policy: with a valid `divide_ownership_manifest.json` and no tree drift, the previous `divided/` generation is **moved** (never deleted) to `.divide-quarantine/` and replaced. Any foreign/modified/symlinked file → fatal refusal, nothing touched.
 - **Pooling** is generation-safe by the same design: each new pool activates only after byte-level verification; a previous pool generation is moved to `.pool-quarantine/`. Quarantined history is kept until you delete it yourself.
 
 ## 7. Running stages standalone (advanced)
