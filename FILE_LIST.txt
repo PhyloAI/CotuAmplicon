@@ -1,8 +1,8 @@
 # CotuAmplicon package file inventory
-# Generated from the git tree of branch v1-rocky96-r1-bounded-correction (commit 2d58758).
+# Generated from the git tree of branch v1-rocky96-r1-bounded-correction (commit 960a2c5 + pending tests/r1/run_r1_suite.py).
 # Paths are repository-relative regular files, sorted deterministically (LC_ALL=C byte order).
 # Hidden files are included. Directory entries are not listed. FILE_LIST.txt excludes itself.
-# Total files listed: 48
+# Total files listed: 49
 .gitignore
 CHANGELOG.md
 CITATION.cff
@@ -43,6 +43,7 @@ scripts/validate_identifier.py
 tests/r1/r1_identifier_safety_tests.py
 tests/r1/r1_output_manifest_tests.py
 tests/r1/r1_run_record_tests.py
+tests/r1/run_r1_suite.py
 tests/r1/stubs/README.md
 tests/r1/stubs/cotu_r1_stubimpl.py
 tests/r1/stubs/setup.py
