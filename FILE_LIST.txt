@@ -1,16 +1,53 @@
-Files included in this upload package:
-
-README.md
+# CotuAmplicon package file inventory
+# Generated from the git tree of branch v1-rocky96-r1-bounded-correction (commit 2d58758).
+# Paths are repository-relative regular files, sorted deterministically (LC_ALL=C byte order).
+# Hidden files are included. Directory entries are not listed. FILE_LIST.txt excludes itself.
+# Total files listed: 48
+.gitignore
+CHANGELOG.md
+CITATION.cff
 Initial-project-structure.md
-envs/cotu_amplicon.yml
+LICENSE
+README.md
+RELEASE-V1.0.0-candidate.md
+RELEASE-v0.1.0.md
 config/config.example.yaml
-workflow/run_pipeline.sh
+demo/INPUT-CHECKSUMS.sha256
+demo/README.md
+demo/expected/barcode_info_expected.tsv
+demo/expected/divide_summary_expected.tsv
+demo/expected/primer_info_expected.tsv
+demo/input/barcode.csv
+demo/input/config.yaml
+demo/input/demo_MERGED.fastq
+demo/input/demo_R1.fastq
+demo/input/demo_R2.fastq
+demo/input/primer.csv
+docs/01_installation_rocky96.md
+docs/02_quick_start.md
+docs/03_input_preparation.md
+docs/04_full_workflow.md
+docs/05_output_interpretation.md
+docs/06_troubleshooting.md
+docs/WORKFLOW-CONTRACT-v1.1-candidate.md
+envs/cotu_amplicon.yml
+envs/cotu_amplicon_optional_rocky96.yml
+envs/cotu_amplicon_rocky96.LOCK-PROCEDURE.md
+envs/cotu_amplicon_rocky96.yml
+scripts/consensus_pick.py
+scripts/curation_flags.py
+scripts/divide_amplicons.py
+scripts/pool_union.sh
+scripts/trim_reads.py
+scripts/validate_identifier.py
+tests/r1/r1_identifier_safety_tests.py
+tests/r1/r1_output_manifest_tests.py
+tests/r1/r1_run_record_tests.py
+tests/r1/stubs/README.md
+tests/r1/stubs/cotu_r1_stubimpl.py
+tests/r1/stubs/setup.py
 workflow/00_check_env.sh
 workflow/01_qc.sh
 workflow/02_merge.sh
 workflow/03_trim.sh
-scripts/divide_amplicons.py
-scripts/trim_reads.py
-scripts/consensus_pick.py
-scripts/curation_flags.py
-docs/04_step_by_step.md
+workflow/run_pipeline.sh

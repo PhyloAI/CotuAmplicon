@@ -2,8 +2,9 @@ cff-version: 1.2.0
 message: "If you use CotuAmplicon, please cite the repository and the associated method/application papers."
 title: "CotuAmplicon"
 type: software
-version: "0.1.0"
-date-released: 2026-04-16
+version: "1.0.0"
+# date-released intentionally omitted: V1.0.0 is a release candidate.
+# The official release date is entered only after PI authorizes publication.
 abstract: >
   CotuAmplicon is a Linux-first workflow for processing tagged Illumina
   paired-end amplicon data under the Cotu framework, from raw reads to
@@ -31,5 +32,5 @@ preferred-citation:
       given-names: "Bin-Bin"
     - family-names: "Xu"
       given-names: "Chao"
-  version: "0.1.0"
-  date-released: 2026-04-16
+  version: "1.0.0"
+  # date-released intentionally omitted (candidate; see note above).

@@ -1,5 +1,11 @@
 # Initial project structure
 
+> **Historical document (v0.1.0 era).** This describes the *initial planned*
+> structure and file names (`envs/cotu_amplicon.yml`, the first workflow
+> scripts, …). It is NOT the current repository tree — for the current
+> inventory see `FILE_LIST.txt`; for the current environment specifications
+> see `envs/cotu_amplicon_rocky96.yml` and the V1 docs (`docs/01`–`06`).
+
 This file describes the initial repository structure for **CotuAmplicon**.
 
 ## Recommended repository tree
