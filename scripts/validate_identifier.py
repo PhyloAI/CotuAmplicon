@@ -86,6 +86,13 @@ def validate_tables(barcode_csv: str, primer_csv: str) -> List[str]:
         read_barcode_csv() and are untouched by this function.
     R1-BC01: sample/gene are validated as RAW values (no pre-strip); the
     loader-side strip() remains a no-op for validated identifiers.
+    R1-BC01-BR01 three-state semantics for the sample/gene fields:
+      * ``None`` — the row ENDS before this column (missing value, e.g. the
+        barcode row ``AAAAAAAA``): malformed input, REJECTED here at
+        pre-flight, never treated as empty;
+      * ``""`` — genuinely empty field: existing SKIP policy preserved;
+      * non-empty string — existing identifier policy applied to the RAW
+        value without any normalization.
     Additionally rejects input tables whose <sample>-<gene> combinations
     would write the SAME BARCODE-GENE output file.
     """
@@ -98,9 +105,17 @@ def validate_tables(barcode_csv: str, primer_csv: str) -> List[str]:
         # repaired invalid identifiers (e.g. ' S1' -> 'S1') and turned
         # whitespace-only fields into silent skips, contradicting the policy.
         raw = row.get("sample")
-        sample = "" if raw is None else raw
-        if sample == "":
+        if raw is None:
+            # R1-BC01-BR01: a MISSING value (row ends before this column —
+            # e.g. the row `AAAAAAAA` with no trailing comma) is malformed
+            # input. Reject at pre-flight; never merge it into the
+            # zero-length skip below.
+            errors.append(f"{barcode_csv} field 'sample' row {line_no}: "
+                          f"{raw!r} — missing field value")
+            continue
+        if raw == "":
             continue  # genuine (zero-length) empty field: existing skip policy
+        sample = raw
         probs = validate_identifier(sample)
         if probs:
             errors.append(f"{barcode_csv} field 'sample' row {line_no}: {sample!r} — " + "; ".join(probs))
@@ -109,9 +124,19 @@ def validate_tables(barcode_csv: str, primer_csv: str) -> List[str]:
 
     for line_no, row in _read_table_rows(primer_csv, ("gene", "forward", "reverse")):
         raw = row.get("gene")  # R1-BC01: RAW value; see barcode loop above
-        gene = "" if raw is None else raw
-        if gene == "":
+        if raw is None:
+            # R1-BC01-BR01: defensive counterpart of the sample-branch check
+            # above. csv.DictReader yields None only for TRAILING missing
+            # values, and gene is primer.csv's FIRST column, so a standard
+            # CSV cannot currently produce None here; the branch guards the
+            # shared semantics for implementation consistency (unit-level
+            # coverage only — see tests T26; no real-CSV claim is made).
+            errors.append(f"{primer_csv} field 'gene' row {line_no}: "
+                          f"{raw!r} — missing field value")
+            continue
+        if raw == "":
             continue  # genuine (zero-length) empty field: existing skip policy
+        gene = raw
         probs = validate_identifier(gene)
         if probs:
             errors.append(f"{primer_csv} field 'gene' row {line_no}: {gene!r} — " + "; ".join(probs))
