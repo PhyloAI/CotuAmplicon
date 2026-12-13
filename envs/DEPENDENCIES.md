@@ -66,9 +66,19 @@ verification workstream (zero repo usage): pandas, seqkit, pigz, csvkit, rich.
 
 ```bash
 bash envs/install_rocky96.sh          # create the environment from the pinned files
-bash envs/verify_versions.sh          # exact version check against §1–§2 expectations
-bash workflow/00_check_env.sh         # the pipeline's own presence gate
+bash envs/verify_versions.sh          # EXACT-PIN check (§1–§2 versions, exact string equality)
+bash workflow/00_check_env.sh         # the pipeline's presence gate (presence only, no versions)
 ```
+
+Two different checks, deliberately separate: `00_check_env.sh` answers "is the
+software present and callable"; `verify_versions.sh` answers "is every pinned
+exact version installed". Exact-pin semantics (BC02): the version token is
+extracted from the tool banner and compared by exact string equality —
+trailing zeros are significant (`2.2.00`), and near-misses like `2.28.10` or
+`2.2.001` are rejected; missing, unparseable, or erroring tools fail closed.
+The `flash` merger fallback lets `workflow/02_merge.sh` run but does NOT
+satisfy the `flash2=2.2.00` pin — with `flash` only, exact verification exits
+non-zero (no FLASH≡FLASH2 equivalence is claimed).
 
 Expected-version drift (including a vsearch other than 2.28.1) is a solve-drift
 signal: report it, do not silently accept it (LOCK procedure, verification item 3).

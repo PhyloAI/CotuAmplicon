@@ -120,8 +120,13 @@ bash envs/verify_versions.sh
 
 `00_check_env.sh` must end with `Environment check finished`; any `[ERROR]` line
 names exactly what is missing. `[WARN]` lines are optional/manual-downstream
-tools only. `verify_versions.sh` exits non-zero on any version mismatch
-(solve drift) — report it, do not silently accept it; `vsearch` must be exactly
+tools only. That script is the **presence gate**; `envs/verify_versions.sh` is
+the separate **exact-pin check**: it extracts each tool's version token from
+its banner and compares by exact string equality (trailing zeros significant,
+e.g. `2.2.00`), fails closed on missing/unparseable/erroring tools, and exits
+non-zero if only the `flash` merger fallback is available (that fallback does
+not satisfy the `flash2=2.2.00` pin). A version mismatch (solve drift) exits
+non-zero — report it, do not silently accept it; `vsearch` must be exactly
 2.28.1.
 
 ## 5. Troubleshooting quick links

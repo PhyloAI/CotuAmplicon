@@ -40,6 +40,7 @@ User-level install, no root: [docs/01_installation_rocky96.md](docs/01_installat
 conda create -y --strict-channel-priority -f envs/cotu_amplicon_rocky96.yml -n cotu_amplicon_v1
 conda activate cotu_amplicon_v1
 bash workflow/00_check_env.sh        # must end with "[INFO] Environment check finished"
+bash envs/verify_versions.sh         # exact version pin check (see envs/DEPENDENCIES.md §5)
 ```
 
 ## Run

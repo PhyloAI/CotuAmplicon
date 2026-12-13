@@ -1,8 +1,8 @@
 # CotuAmplicon package file inventory
-# Generated from the git tree of branch release-v1.0.0 (commit 47a26ad + pending demo/verify_demo.py).
+# Generated from the git tree of branch release-v1.0.0-final-closure (commit 61e882d + pending BC02 files: envs/verify_versions.sh rewrite, tests/r1/test_bc02_version_checker.sh, tests/r1/fixtures/bc02/*).
 # Paths are repository-relative regular files, sorted deterministically (LC_ALL=C byte order).
 # Hidden files are included. Directory entries are not listed. FILE_LIST.txt excludes itself.
-# Total files listed: 54
+# Total files listed: 57
 .gitignore
 CHANGELOG.md
 CITATION.cff
@@ -45,6 +45,8 @@ scripts/divide_amplicons.py
 scripts/pool_union.sh
 scripts/trim_reads.py
 scripts/validate_identifier.py
+tests/r1/fixtures/bc02/README.md
+tests/r1/fixtures/bc02/verify_versions_substring_legacy.sh
 tests/r1/r1_identifier_safety_tests.py
 tests/r1/r1_output_manifest_tests.py
 tests/r1/r1_run_record_tests.py
@@ -52,6 +54,7 @@ tests/r1/run_r1_suite.py
 tests/r1/stubs/README.md
 tests/r1/stubs/cotu_r1_stubimpl.py
 tests/r1/stubs/setup.py
+tests/r1/test_bc02_version_checker.sh
 workflow/00_check_env.sh
 workflow/01_qc.sh
 workflow/02_merge.sh

@@ -14,6 +14,8 @@ Organized by where a problem shows up. Each entry: what you see → what it mean
 
 **`00_check_env.sh` ends with `[ERROR] Environment check FAILED`** — every missing required item is listed, with the exact fix command printed. Missing *optional* tools are only `[WARN]`: multiqc (report aggregation skipped), mafft (not used by the automated pipeline), blastn/makeblastdb (manual downstream steps only). Warnings are safe to ignore for the main run.
 
+**`verify_versions.sh` prints `[FAIL] <tool>: parsed '…' != expected exact '…'`** — the version installed in the active environment is not the pinned one (solve drift or a different environment). The comparison is exact-string on purpose: `2.28.10` is not `2.28.1`. Re-activate `cotu_amplicon_v1` and re-check; on the reference machine treat any `vsearch` other than 2.28.1 as a scientific-anchor deviation requiring PI notification (LOCK procedure). A `[FAIL] … could not parse a version token … (FAIL CLOSED)` line means the tool answered something unexpected — the check refuses to guess. A `flash2: not found — runtime merger fallback 'flash' detected` line means merges can still run via `flash`, but the `flash2=2.2.00` pin is not satisfied and exact verification correctly exits non-zero.
+
 ## 2. Starting a run (refusals — all zero-change, nothing was created)
 
 **`Unknown argument: …` / usage printed** — typo, or a value consumed twice. Every flag takes its value as a separate word: `--outdir results`, `--lane L1:R1.fq:R2.fq`. `--help` lists the full grammar.
