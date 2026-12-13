@@ -1,8 +1,8 @@
 # CotuAmplicon package file inventory
-# Generated from the git tree of branch release-v1.0.0 (commit 1bf6441 + pending docs/CotuAmplicon_Scientific_Workflow_V1.0.md).
+# Generated from the git tree of branch release-v1.0.0 (commit d45ef81 + pending envs/DEPENDENCIES.md, envs/install_rocky96.sh, envs/verify_versions.sh).
 # Paths are repository-relative regular files, sorted deterministically (LC_ALL=C byte order).
 # Hidden files are included. Directory entries are not listed. FILE_LIST.txt excludes itself.
-# Total files listed: 50
+# Total files listed: 53
 .gitignore
 CHANGELOG.md
 CITATION.cff
@@ -31,10 +31,13 @@ docs/05_output_interpretation.md
 docs/06_troubleshooting.md
 docs/CotuAmplicon_Scientific_Workflow_V1.0.md
 docs/WORKFLOW-CONTRACT-v1.1-candidate.md
+envs/DEPENDENCIES.md
 envs/cotu_amplicon.yml
 envs/cotu_amplicon_optional_rocky96.yml
 envs/cotu_amplicon_rocky96.LOCK-PROCEDURE.md
 envs/cotu_amplicon_rocky96.yml
+envs/install_rocky96.sh
+envs/verify_versions.sh
 scripts/consensus_pick.py
 scripts/curation_flags.py
 scripts/divide_amplicons.py
