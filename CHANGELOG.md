@@ -6,6 +6,31 @@ The format is intentionally simple at this stage and can be expanded later.
 
 ---
 
+## v1.0.0 FINAL RELEASE CANDIDATE (FINAL-CLOSURE-01) - 2026-12-13 (branch `release-v1.0.0-final-closure` from the RELEASE-01 candidate tree `61e882d`; submitted for PI review — not merged, not tagged, not published)
+
+- BC02 correction (PI-relayed independent review finding): `envs/verify_versions.sh`
+  rewritten from substring containment to anchored version-token extraction +
+  exact string comparison (`3.11.130`/`2.28.10`/`0.12.10`/`2.2.001` now rejected;
+  trailing zeros significant; FAIL CLOSED on missing/unparseable/erroring tools);
+  `flash`-only fallback now reports availability AND fails the exact-pin check
+  (no FLASH≡FLASH2 equivalence claim). New independent test program
+  `tests/r1/test_bc02_version_checker.sh`: 17 cases incl. machine-checked
+  reproduction of the old wrong acceptance via the archived legacy fixture.
+- Regression suite: D4 made LOCK-aware (State A deferred = historical semantics;
+  State B = validated LOCK incl. `@EXPLICIT`, metadata header, residue scan,
+  SHA-256 sidecar, FILE_LIST membership); new row D5 with 6 LOCK-state fixtures.
+  Suite 11 → 12 rows; zero changes to scientific surfaces across the whole chain
+  (`git diff 1bf6441..HEAD` on workflow/scripts/config/pins/demo data = 0 files).
+- Documentation: authoritative spec Appendix C-3 + §11.3 corrected against exact
+  code facts (reverse-primer pattern has zero consumers; strict tail check is a
+  barcode head/tail cross-check); LOCK procedure step-4 SHA sidecar formalized;
+  install/troubleshooting/dependency docs describe exact-pin vs presence-gate
+  separation. GitHub Wiki material prepared as draft only — no wiki write.
+- Rocky 9.6 runtime: still NOT VERIFIED (no authorized local channel);
+  `FC01_ROCKY_EXEC/` execution package (platform check → install → strict solve
+  → LOCK + no-solver reconstruction → demo → recovered A1 real-symlink + B5 +
+  BC02 + suite, all logged and bundled) delivered for PI-side server execution.
+
 ## v1.0.0 RELEASE CANDIDATE (RELEASE-01) - 2026-12-13 (branch `release-v1.0.0` from the accepted baseline `1bf6441`; submitted for PI review — not merged, not tagged, not published)
 
 **Initial-public-release finalization of V1.0.0:** a nine-work-package chain (baseline recovery, scientific-workflow reconstruction, generalization review, environment construction package, target-platform verification attempt, user-documentation sync, synthetic-demo completion, integrated QA, GitHub finalization) executed on top of the accepted R1-BC01-BR01 lineage. **Scientific surface zero-diff** proven against the baseline (every production script, config default, environment pin, and demo expectation byte-identical); the whole-chain diff is exactly 11 files — documentation, environment assets, the demo verifier, and checksum-file path notation. New shipped artifacts: `docs/CotuAmplicon_Scientific_Workflow_V1.0.md` (authoritative workflow description with per-step code evidence, IPPO map, and the registered publication↔implementation differences), `envs/DEPENDENCIES.md`, `envs/install_rocky96.sh`, `envs/verify_versions.sh`, `demo/verify_demo.py`, and documented identifier rules (docs/03). Integrated QA: suite 11/11 (identifier 28/28, run-record 11/11, output-manifest 7/7, D/E checks), A1 9 PASS/0 FAIL/3 deferred (unchanged), B5 10/10, demo golden funnel exact with mechanical verifier. **Rocky Linux 9.6 runtime remains NOT VERIFIED** (no runner reachable; recorded BLOCKED—INPUT without fabrication). Items awaiting PI: identity provenance (D-01), consensus-method lineage (D-02), reverse-primer semantics (D-03), LICENSE holder wording, DOI policy, and the publication authorization itself.
