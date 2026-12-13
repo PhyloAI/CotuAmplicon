@@ -3,7 +3,11 @@
 
 Covers the mandatory tests of the R1 taskbook WP01 section 1.6, extended by
 R1-BC01 WP03 with the whitespace-policy tests T14-T22 (raw-CSV whitespace
-rejection, genuine-empty skip preservation, dual entry-point coverage). Every
+rejection, genuine-empty skip preservation, dual entry-point coverage) and by
+R1-BC01-BR01 WP02 with the missing-field tests T23-T26 (row ends before the
+sample column -> csv.DictReader None -> REJECT at pre-flight on all three
+entry points; T26 is a SYNTHETIC UNIT-LEVEL probe of the defensive gene
+branch, not CSV-integration evidence). Every
 rejection test additionally verifies the zero-change contract:
   * non-zero exit code + diagnostic identifying file/field/row;
   * no output directory created when it did not exist;
@@ -33,6 +37,7 @@ WBPY = os.environ["R1_WBPY"]
 BASH = os.environ.get("R1_BASH", "bash")
 STUBS = os.environ.get("R1_STUBS", "")
 DIVIDE = REPO / "scripts" / "divide_amplicons.py"
+VALIDATOR = REPO / "scripts" / "validate_identifier.py"
 PIPELINE = REPO / "workflow" / "run_pipeline.sh"
 DEMO = REPO / "demo" / "input"
 
@@ -284,6 +289,99 @@ def main() -> int:
     record("T22 whitespace sample REJECT via run_pipeline pre-flight (shared validator)", ok,
            f"rc={r.returncode}" + ("" if ok else f" out={(r.stdout + r.stderr)[-400:]!r}"))
     shutil.copy(DEMO / "barcode.csv", bc)
+
+    # ---- R1-BC01-BR01 WP02: missing-field pre-flight tests (taskbook 5.1-5.4).
+    # Defect: a data row that ENDS before the sample column (row `AAAAAAAA`,
+    # no trailing comma) yields None from csv.DictReader; R1-BC01 merged None
+    # into "" and skipped it silently, so the malformed table reached the
+    # loader (AttributeError traceback) or slipped past the pipeline
+    # pre-flight. Required states: None -> REJECT, "" -> SKIP (T20/T21
+    # re-ran above), non-empty -> RAW policy (T01-T19 re-ran above).
+
+    # T23 (taskbook 5.1): validator CLI `tables` rejects the missing sample
+    # value — real CSV file, exact filename / field / row / repr(None) /
+    # missing-field wording in the diagnostic; never silently empty.
+    bad_bc = scratch / "barcode_missing_T23.csv"
+    bad_bc.write_text("barcode,sample\nAAAAAAAA\n", newline="")
+    r = subprocess.run([WBPY, str(VALIDATOR), "tables", str(bad_bc),
+                        str(scratch / "primer.csv")], capture_output=True, text=True)
+    ok = (r.returncode != 0 and "[IDENTIFIER ERROR]" in r.stderr
+          and "barcode_missing_T23.csv" in r.stderr and "field 'sample'" in r.stderr
+          and "row 2" in r.stderr and "None" in r.stderr
+          and "missing field" in r.stderr)
+    record("T23 missing sample value REJECT via validator CLI", ok,
+           f"rc={r.returncode}" + ("" if ok else f" stderr={r.stderr[-400:]!r}"))
+
+    # T24 (taskbook 5.2): direct divide entry point, identifier error
+    # pre-empts the loader (no traceback); full zero-change contract, both
+    # output-dir scenarios (A absent -> not created, B sentinel -> identical).
+    merged, cfg = scratch / "in_MERGED.fastq", scratch / "config.yaml"
+    files_before = file_set(scratch)
+    r = run_divide(bad_bc, scratch / "primer.csv", merged,
+                   scratch / "out_T24_absent", cfg)
+    leak = file_set(scratch) - files_before
+    ok_a = (r.returncode != 0 and "[IDENTIFIER ERROR]" in r.stderr
+            and "Traceback" not in r.stderr and "missing field" in r.stderr
+            and not (scratch / "out_T24_absent").exists() and not leak)
+    out_pre = scratch / "out_T24_pre"
+    (out_pre / "BARCODE").mkdir(parents=True)
+    (out_pre / "BARCODE" / "sentinel.txt").write_text("pre-existing foreign file", newline="")
+    tree_before = tree_state(out_pre)
+    files_before2 = file_set(scratch)
+    r2 = run_divide(bad_bc, scratch / "primer.csv", merged, out_pre, cfg)
+    leak2 = file_set(scratch) - files_before2
+    ok_b = (r2.returncode != 0 and "[IDENTIFIER ERROR]" in r2.stderr
+            and "Traceback" not in r2.stderr and tree_state(out_pre) == tree_before
+            and not leak2)
+    record("T24 missing sample REJECT via divide (loader pre-empted, zero-change A/B)",
+           ok_a and ok_b, f"A={ok_a} B={ok_b} leak={sorted(leak | leak2)[:3]}"
+           + ("" if ok_a else f" stderr={r.stderr[-300:]!r}"))
+
+    # T25 (taskbook 5.3): run_pipeline.sh pre-flight rejects the same table
+    # via the SHARED validator (valid lane spec + readable inputs isolate the
+    # CSV defect): non-zero exit, missing-field diagnostic, no stage starts,
+    # --outdir not created, nothing created anywhere under scratch.
+    shutil.copy(bad_bc, scratch / "pipeline_barcode_T25.csv")
+    files_before = file_set(scratch)
+    r = run_pipeline(["--lane", "L001:fake_R1.fastq:fake_R1.fastq",
+                      "--barcode", "pipeline_barcode_T25.csv", "--primer", "primer.csv",
+                      "--outdir", "out_T25"], scratch)
+    created = file_set(scratch) - files_before
+    combined = r.stdout + r.stderr
+    ok = (r.returncode != 0 and "IDENTIFIER ERROR" in combined
+          and "missing field" in combined and "no stage was started" in combined
+          and not (scratch / "out_T25").exists() and not created)
+    record("T25 missing sample REJECT via run_pipeline pre-flight (no stage, no outdir)", ok,
+           f"rc={r.returncode}" + ("" if ok else f" out={combined[-400:]!r} created={sorted(created)[:3]}"))
+
+    # T26 (taskbook 5.4 / 3.3): SYNTHETIC UNIT-LEVEL test — gene is
+    # primer.csv's FIRST column and standard csv.DictReader yields None only
+    # for TRAILING missing values, so NO real CSV fixture can produce
+    # gene=None (no CSV-integration claim is made). A controlled row is
+    # injected at the validator's internal row-reading boundary
+    # (_read_table_rows) to exercise the defensive gene branch in-process.
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("vid_t26", str(VALIDATOR))
+    vid = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(vid)
+    _orig_reader = vid._read_table_rows
+
+    def _fake_reader(path, required):
+        if "primer" in str(path):
+            return [(2, {"gene": None, "forward": "ACGGT", "reverse": "AAACC"})]
+        return []
+
+    vid._read_table_rows = _fake_reader
+    try:
+        t26_errors = vid.validate_tables("unit_barcode.csv", "unit_primer.csv")
+    finally:
+        vid._read_table_rows = _orig_reader
+    ok = (len(t26_errors) == 1
+          and t26_errors[0].startswith("unit_primer.csv")
+          and "field 'gene'" in t26_errors[0] and "row 2" in t26_errors[0]
+          and "None" in t26_errors[0] and "missing field" in t26_errors[0])
+    record("T26 [unit-level, synthetic — NOT CSV-integration evidence] gene=None defensive branch REJECTs",
+           ok, ("errors=" + repr(t26_errors)[:200]) if not ok else "1 error, all 6 diagnostic parts present")
 
     shutil.rmtree(scratch, ignore_errors=True)
     failed = [n for n, ok in RESULTS if not ok]
