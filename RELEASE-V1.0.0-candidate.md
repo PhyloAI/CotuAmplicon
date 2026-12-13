@@ -1,45 +1,116 @@
-# CotuAmplicon V1.0.0 — Release Notes (CANDIDATE)
+# CotuAmplicon V1.0.0 — Release Notes (RELEASE CANDIDATE)
 
-Branch: `v1-rocky96` (commits `252bf29` → this commit) · Prepared: 2026-12-11
-Status: **V1.0.0 release candidate for independent review.** Not merged to master, not tagged, not published — per program rules this requires explicit PI approval.
+Branch `release-v1.0.0` · Baseline `1bf6441` (accepted R1-BC01-BR01 chain) →
+release workstream commits `93f6087 · d45ef81 · 97e78a1 · 47a26ad · ebe1d6a` →
+final candidate commit (this tree) · Prepared: 2026-12-13
+Status: **V1.0.0 release candidate submitted for PI review.** Not merged, not
+tagged, not published — publication requires explicit PI authorization. Proposed
+public version identifier: `v1.0.0` (legacy pre-V1 tags are untouched history;
+tag creation is a PI-authorized release action).
 
-## What V1.0.0 is
+## 1. Scientific purpose
 
-The Rocky Linux 9.6 (x86_64) reference workflow for CotuAmplicon: one reproducible command from tagged Illumina paired-end amplicon reads to per-sample×gene consensus sequences and review tables — with pooling, run records, and documentation built to survive audit.
+CotuAmplicon turns **tagged Illumina paired-end amplicon reads** (Cotu-framework
+barcoding architecture) into **per-sample×gene consensus sequence candidates**
+plus the full review evidence: a read funnel that accounts for every read, QC
+flags on every candidate, and a checksummed run record of every input byte,
+parameter, tool version, and stage exit. It processes and documents; it never
+decides biology. The authoritative behavior description is
+`docs/CotuAmplicon_Scientific_Workflow_V1.0.md` — read it (with its registered
+publication↔implementation differences, Appendix C) before citing the method.
 
-## Highlights
+## 2. Real-research application basis
 
-- **One command, two modes.** `bash workflow/run_pipeline.sh …` runs the full chain; repeat `--lane NAME:R1:R2` for multi-lane projects with generation-safe pooling (the accepted `pool_union.sh`, zero reimplementation).
-- **Every run is evidence.** `run_record/`: checksummed input manifest, config snapshot, software versions, full command, per-stage logs, per-stage exit codes, output manifest, summary, completion marker. Completed runs are never silently overwritten; superseded generations are quarantined, never deleted.
-- **Pinned, reproducible environment.** Human-readable YAMLs (required/optional split, strict priority) + LOCK procedure; every pin existence-verified per channel (WP04 API evidence retained).
-- **Docs rebuilt for first-time users** (README + 01–06), a workflow contract (v1.1 candidate), and a synthetic **demo** with checksummed inputs and real-run-derived expected values.
+The workflow was engineered from the production pipeline the PhyloAI team
+actually used for Cotu-framework tagged-amplicon studies (Liu et al., 2021 line
+of work) — the barcode/linker/primer read architecture, the keep-ambiguity-
+visible philosophy, and the divide→consensus→curation chain come from that
+production use, generalized and hardened for general users. Honest boundary:
+the shipped defaults' relationship to the published method text (identity value;
+consensus procedure lineage) is **registered and pending PI ruling** — recorded
+openly in the workflow spec Appendix C, never silently reconciled.
 
-## Verification status (read before reviewing)
+## 3. Core capabilities
+
+- **One command, two modes**: `bash workflow/run_pipeline.sh …` (single unit or
+  repeated `--lane NAME:R1:R2` with generation-safe pooling).
+- **Strict input contract with zero-change pre-flight**: malformed tables,
+  identifiers, lanes, or output directories refuse loudly before anything is
+  created.
+- **Auditable by construction**: `run_record/` nine elements incl. SHA-256
+  manifests; completed/interrupted runs are immutable; superseded generations
+  are quarantined, never deleted.
+- **Three-layer parameters** (CLI > config > code defaults) with per-run echo —
+  and PI-protected scientific defaults (`identity 0.97`, `minsize 5`, `topn 1`,
+  vsearch 2.28.1) that no engineering pass may touch.
+- **Pinned environment** (Miniforge/conda, strict priority) + LOCK procedure +
+  one-page dependency manifest + install/verify scripts.
+
+## 4. Applicable data
+
+Illumina paired-end reads from libraries with a 5′ `barcode (5*2) + fixed
+linker + forward primer + insert` construct (all three geometry parameters
+configurable; `10*1` barcode mode supported). Plain or gzip FASTQ; single- or
+multi-lane. Constructs outside this architecture are out of contract (workflow
+spec §2, §11.5).
+
+## 5. Target environment
+
+**Rocky Linux 9.6 x86_64 is the single reference platform.** User-level conda
+install, no root. Windows/macOS/Ubuntu, containers, and CI are explicit
+non-scope.
+
+## 6. Install and usage entry points
+
+- Install: `docs/01_installation_rocky96.md` (manual) or `bash
+  envs/install_rocky96.sh` (automated, review-first) → `envs/verify_versions.sh`.
+- First run: `docs/02_quick_start.md`; inputs grammar `docs/03`.
+- Prove the installation end-to-end on the synthetic demo: `demo/README.md` →
+  `python demo/verify_demo.py --results demo_results` (mechanical check).
+- Full behavior: `docs/04`, outputs `docs/05`, failures `docs/06`, contracts:
+  `docs/CotuAmplicon_Scientific_Workflow_V1.0.md` + workflow contract.
+
+## 7. Verification status (read before reviewing)
 
 | Layer | Status |
 |---|---|
-| Source: syntax, wiring, orchestration, error paths | VERIFIED in development domain (WP02/06/07/09/11/12 logs in the candidate package) |
-| Accepted safety invariants (divide A1 / pooling B5) | RE-VERIFIED byte-identical on this branch (WP09: 9+3-deferred / 10 PASS) |
-| Demo deterministic expectations | EXECUTED & EXACT (divide/trim, pure Python) |
-| Runtime on Rocky 9.6 (env solve/LOCK, real FLASH2/VSEARCH behavior, real data, symlink tests) | **NOT YET VERIFIED — WP08**, blocked on PI-provided runner access + project data. No runtime claim in any document is asserted beyond this. |
+| Source: wiring, orchestration, error paths, doc-command consistency | VERIFIED in development domain (integrated suite 11/11 incl. identifier 28/28, run-record 11/11, manifest 7/7; A1 9P/0F/3-deferred; B5 10/10; demo golden funnel exact) |
+| Scientific surface vs accepted baseline | ZERO-DIFF proven (all production scripts/configs/pins/demo golden values byte-identical; whole-chain diff = 11 documentation/inventory files) |
+| Runtime on Rocky Linux 9.6 (env solve/LOCK, real tool behavior, symlink semantics) | **NOT VERIFIED — target-platform runner unavailable (recorded BLOCKED—INPUT, zero fabrication); all claims labeled accordingly; no Windows result is presented as a Rocky result** |
 
-## Migration from v0.1.0 (breaking changes)
+## 8. Known limitations
 
-1. Environment: create `cotu_amplicon_v1` from `envs/cotu_amplicon_rocky96.yml` (strict priority). The old `envs/cotu_amplicon.yml`/`cotu_amplicon` name is no longer the V1 path.
-2. Documentation numbering changed to 01–06 (see `docs/`); the v0.1.0 guides are removed from the branch (history in git).
-3. Re-run semantics are now protective: completed `--outdir`s refuse reuse; divide re-runs need `--force` under the ownership-manifest quarantine policy.
-4. The GitHub wiki has **not** been updated yet (v0.1.0-era content); wiki sync is a release-time step under PI control.
+Authoritative list: workflow spec §11 (nine items) + Appendix C registers.
+Headlines: published-vs-implemented consensus lineage open (D-02); identity
+provenance open (D-01); reverse-primer acceptance semantics open (D-03); no
+chimera detection or ASV denoising; fixed construct architecture; `topn: 1`
+discards intra-group diversity; **Rocky 9.6 runtime unverified**; demo
+validates software behavior only; all biological interpretation is out of scope.
 
-## Scope exclusions (as approved)
+## 9. Migration from pre-V1 (legacy) releases
 
-Windows/macOS/Ubuntu support, containers, multi-platform CI, automatic biological interpretation, and BLAST automation are out of V1 scope. The workflow remains Linux-first; only Rocky 9.6 is the reference environment.
+1. Create `cotu_amplicon_v1` from `envs/cotu_amplicon_rocky96.yml` (strict
+   priority); the legacy `cotu_amplicon` env name/file is not the V1 path.
+2. Re-run semantics are protective: any non-empty `--outdir` refuses; divide
+   re-runs need `--force` under the ownership-manifest quarantine policy.
+3. Documentation set is the numbered guide `docs/01`–`06` + authoritative
+   references; legacy guides are history-only.
+4. The GitHub wiki sync is a release-time step under PI control (not yet done).
 
-## Contents of the candidate package
+## 10. Development direction
 
-Full branch tree (exported `git archive`), including: development branch commits, environment files + LOCK procedure, scripts, documentation set + contract, demo with checksums, this file, and `CHANGELOG.md`. Test logs, WP reports, the WP12 final QA report, governance ledger, and the SHA-256 manifest accompany the package as recorded in the program governance folder (`COTUAMP-V1-ROCKY96-WORKFLOW-01/`).
+V1.0.0 is a starting point, not a finish line: target-platform validation and
+LOCK stamping (the immediate next action, runner-gated); real-data validation
+by users; the registered scientific rulings (identity, consensus lineage,
+reverse-primer semantics); then iterate on real usage — **build something
+useful, release it, learn from real use, improve continuously.**
 
-## What reviewers should do
+## 11. What reviewers should do
 
-1. Read `docs/WORKFLOW-CONTRACT-v1.1-candidate.md` first — it defines behavior boundaries.
-2. Cross-check claims against WP02/06/07/09/11/12 reports and the execution ledger.
-3. Treat WP08 as explicitly open: review design validity, not runtime results.
+1. Read `docs/CotuAmplicon_Scientific_Workflow_V1.0.md` (authoritative) and
+   `docs/WORKFLOW-CONTRACT-v1.1-candidate.md` (interface boundaries).
+2. Cross-check claims against the release-workstream reports and execution
+   ledger in the package governance folder.
+3. Treat the Rocky runtime row as explicitly open: review design validity, not
+   runtime results. Open PI decisions: §8 registers + LICENSE holder wording +
+   any DOI assignment.
