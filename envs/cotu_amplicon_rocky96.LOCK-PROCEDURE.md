@@ -59,7 +59,11 @@ Verification inside WP08 after creation (all mandatory):
 2. import battery: `python -c "import Bio, regex, yaml"`
 3. `vsearch --version` output must be **vsearch v2.28.1** — the pinned accepted
    version; any other resolution = solve drift, report, do not silently accept.
-4. sha256 of the LOCK file recorded in the run evidence.
+4. sha256 of the LOCK file recorded in the run evidence AND committed beside it
+   as `envs/cotu_amplicon_rocky96.LOCK.sha256` (`sha256sum -c` format, generated
+   inside `envs/`: `sha256sum cotu_amplicon_rocky96.LOCK > cotu_amplicon_rocky96.LOCK.sha256`)
+   — the regression suite's D4 State-B check consumes this sidecar
+   (tests/r1/run_r1_suite.py `check_d4`, FINAL-CLOSURE-01 WP04).
 
 If the strict solve cannot satisfy the candidate pins jointly (possible — the
 candidate versions were verified individually, not jointly solved), DO NOT edit

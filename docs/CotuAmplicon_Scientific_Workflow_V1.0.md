@@ -291,9 +291,12 @@ you did not create.**
 2. **Identity-threshold provenance is open.** The repository ships 0.97; the
    manuscript text says 95%; no controlled sensitivity study exists yet. Registered
    (Appendix C-1) with an interim documentation-reconciliation posture.
-3. **Reverse-primer semantics are open.** Current code uses the reverse sequence for
-   the optional strict head/tail barcode cross-check only; whether its (absence)
-   should gate amplicon acceptance is a registered open decision (Appendix C-3).
+3. **Reverse-primer semantics are open.** The current code never matches a read
+   against the reverse primer (the compiled pattern has no consumer; the sequence
+   only widens the forward search window), and the optional strict head/tail
+   cross-check concerns barcodes, not the reverse primer; whether the reverse
+   primer should gate amplicon acceptance is a registered open decision
+   (Appendix C-3; exact code facts in FINAL-CLOSURE-01 decision brief D-03).
 4. **No chimera detection, no error-model denoising.** The consensus candidates are
    centroid-cluster consensus under abundance filtering; they are not ASVs and no
    chimera screen runs in the flow.
@@ -359,7 +362,7 @@ SRMV decision brief/addendum; this appendix states the workflow-relevant consequ
 |---|---|---|---|---|
 | C-1 | manuscript: "VSEARCH at 95% similarity" | default `identity: 0.97` (config L22 + code fallback L44) | **REGISTERED — PENDING PI** (brief D-01; interim posture: narrative reconciliation, no numeric ruling before the sensitivity study) | §6 states the shipped value; §11.2 states the open provenance; neither is presented as the settled method value |
 | C-2 | published Cotu operational method: whole-set MAFFT alignment + majority rule + low-frequency-base removal + end-region procedures | VSEARCH `--cluster_size` centroid clustering + `--consout` consensus; `mafft` is declared in the environment and checked at the gate but **invoked by nothing** | **REGISTERED — PENDING PI** (brief D-02; MAFFT-fate decision open) | §11.1 warns against citing code as the published procedure; Appendix A lists mafft as not-a-step |
-| C-3 | reverse primer described as part of the marker method | gene assignment uses the forward-primer window hit only; the reverse sequence participates solely in the optional `strict_barcode` tail reverse-complement check (L693–696) | **REGISTERED — PENDING PI** (brief D-03: amplicon-integrity semantics open) | §2/§4 describe exactly the implemented use; §11.3 flags the open question |
+| C-3 | reverse primer described as part of the marker method | gene assignment uses the forward-primer window hit only; the reverse-primer fuzzy pattern is compiled (L601) and stored (L605) but has **no consumer** — no read is ever matched against it; its only functional footprint is widening the forward search window via `window_len = max(len(forward), len(reverse), 50)` (L606→L657); the optional `strict_barcode` tail check (L692–697) cross-checks the 3′-end **barcode** reverse-complement against the head barcode and involves no reverse-primer sequence (phrasing corrected 2026-12-13, FINAL-CLOSURE-01 WP05/WP06 — code unchanged) | **REGISTERED — PENDING PI** (brief D-03: amplicon-integrity semantics open) | §2/§4 describe exactly the implemented use; §11.3 flags the open question |
 | C-4 | (tool-semantics, audit-verified) vsearch `--consout` labels consensus records with `;seqs=` = number of input records in the cluster (vsearch 2.28.1, source+runtime verified in the development domain) | the chain rewrites `;seqs=` → `;size=` (L62) so `--sortbysize --minsize` reads the abundance correctly | **VERIFIED at development domain for the labeled semantics** (project addendum; target-platform arm NOT VERIFIED); the rename itself is deterministic Python-called `sed` | §4/§9 state the abundance semantics the funnel relies on; no behavior change is implied |
 
 No item in this appendix authorizes a code or parameter change; each remains open
