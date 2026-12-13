@@ -1,8 +1,8 @@
 # CotuAmplicon package file inventory
-# Generated from the git tree of branch release-v1.0.0-final-closure (commit 61e882d + pending BC02 files: envs/verify_versions.sh rewrite, tests/r1/test_bc02_version_checker.sh, tests/r1/fixtures/bc02/*).
+# Generated from the git tree of branch release-v1.0.0-final-closure (commits 61e882d + 0887ab5 + pending WP04 files: tests/r1/test_d4_lock_state.py; run_r1_suite.py D4 state-aware + D5 row).
 # Paths are repository-relative regular files, sorted deterministically (LC_ALL=C byte order).
 # Hidden files are included. Directory entries are not listed. FILE_LIST.txt excludes itself.
-# Total files listed: 57
+# Total files listed: 58
 .gitignore
 CHANGELOG.md
 CITATION.cff
@@ -55,6 +55,7 @@ tests/r1/stubs/README.md
 tests/r1/stubs/cotu_r1_stubimpl.py
 tests/r1/stubs/setup.py
 tests/r1/test_bc02_version_checker.sh
+tests/r1/test_d4_lock_state.py
 workflow/00_check_env.sh
 workflow/01_qc.sh
 workflow/02_merge.sh

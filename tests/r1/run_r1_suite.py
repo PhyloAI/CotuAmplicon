@@ -101,6 +101,104 @@ def run_subsuite(sec: str, script: str, required_env: dict[str, str],
 LOCKDOC = REPO / "envs" / "cotu_amplicon_rocky96.LOCK-PROCEDURE.md"
 
 
+def check_d4(root: Path, lock_doc_text: str | None = None) -> tuple[str, str]:
+    """LOCK-aware D4 (FINAL-CLOSURE-01 WP04 — bounded upgrade, registered).
+
+    State A — before Rocky LOCK generation (historical semantics preserved):
+      envs/cotu_amplicon_rocky96.LOCK absent; no stray lock artifacts; no
+      @EXPLICIT-bearing data files; the procedure document declares generation
+      deferred (WP08 runner). => PASS("State A").
+    State B — after a real Rocky 9.6 LOCK was generated:
+      the LOCK carries the procedure's metadata header (# solved on/at, # solver)
+      and an @EXPLICIT marker followed by >= 1 package URL line; no .LOCK.tmp /
+      .LOCK.tmp2 residue; no other lock artifacts; env yml files remain plain
+      specs (no @EXPLICIT); the SHA-256 sidecar
+      envs/cotu_amplicon_rocky96.LOCK.sha256 exists and matches; FILE_LIST.txt
+      (when present) lists the LOCK. => PASS("State B").
+    Anything else FAILs. Only test-program sources are exempt from the data
+    scan (they reference the marker in case strings by design)."""
+    lockdoc = root / "envs" / "cotu_amplicon_rocky96.LOCK-PROCEDURE.md"
+    if not lockdoc.is_file():
+        return "FAIL", f"missing {lockdoc.name}"
+    text = lock_doc_text if lock_doc_text is not None else lockdoc.read_text(encoding="utf-8")
+
+    files: list[Path] = []
+    for r, dirs, fs in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in (".git", "__pycache__")]
+        for f in fs:
+            files.append((Path(r) / f).relative_to(root))
+    names = [str(q).replace("\\", "/") for q in files]
+
+    lock_rel = "envs/cotu_amplicon_rocky96.LOCK"
+    stray = [n for n in names
+             if (n.endswith(".LOCK") or n.lower().endswith(".lock")) and n != lock_rel]
+    residue = [n for n in names if re.search(r"\.LOCK\.tmp2?$", n)]
+
+    scan: list[str] = []
+    for q in files:
+        n = str(q).replace("\\", "/")
+        if q.name in ("run_r1_suite.py", "test_d4_lock_state.py"):
+            continue  # these mention the marker in test strings
+        if n == lock_rel:
+            continue  # the State B lock itself is validated below
+        fq = root / q
+        if fq.stat().st_size > 2_000_000:
+            continue
+        if b"@EXPLICIT" in fq.read_bytes()[:200]:
+            scan.append(n)
+
+    yml_plain = not any(
+        "@EXPLICIT" in (root / n).read_text(encoding="utf-8", errors="replace")
+        for n in names if n.startswith("envs/") and n.endswith(".yml"))
+
+    lock = root / lock_rel
+    if not lock.is_file():
+        declares = ("WP08" in text and ("not generated" in text.lower()
+                    or "no lock file" in text.lower() or "remain" in text.lower()))
+        ok = not stray and not scan and not residue and declares and yml_plain
+        return ("PASS" if ok else "FAIL"), (
+            "State A (pre-generation): no lock file in the repository; procedure "
+            "document declares generation deferred to the Rocky 9.6 runner"
+            if ok else f"State A violated — lock artifacts: {stray + residue}; "
+                       f"@EXPLICIT data files: {scan}; deferral statement: {declares}; "
+                       f"yml plain: {yml_plain}")
+
+    # ---- State B ----
+    lines = lock.read_text(encoding="utf-8", errors="replace").splitlines()
+    expl_i = next((i for i, ln in enumerate(lines) if ln.strip() == "@EXPLICIT"), None)
+    has_expl = expl_i is not None
+    meta = all(any(ln.startswith(k) for ln in lines)
+               for k in ("# solved on:", "# solved at:", "# solver:"))
+    pkgs = [ln for ln in (lines[expl_i + 1:] if has_expl else [])
+            if ln.strip() and not ln.strip().startswith("#")]
+    side = root / (lock_rel + ".sha256")
+    if side.is_file():
+        parts = side.read_text(encoding="utf-8").split()
+        want = parts[0].lower() if parts else ""
+        got = sha256_file(lock)
+        sha_ok = want == got
+        sha_detail = "sidecar SHA matches" if sha_ok else f"sidecar SHA MISMATCH (got {got[:16]}…)"
+    else:
+        sha_ok, sha_detail = False, "SHA-256 registration sidecar missing"
+    fl = root / "FILE_LIST.txt"
+    fl_ok = True
+    if fl.is_file():
+        entries = [ln.strip() for ln in fl.read_text(encoding="utf-8").splitlines()
+                   if ln.strip() and not ln.startswith("#")]
+        fl_ok = lock_rel in entries
+    ok = (has_expl and meta and bool(pkgs) and not residue and not stray
+          and not scan and sha_ok and yml_plain and fl_ok)
+    detail = (
+        f"State B: LOCK valid (@EXPLICIT at line {expl_i + 1}, {len(pkgs)} package "
+        "lines, metadata header present, no residue, no stray locks, yml plain, "
+        "FILE_LIST includes LOCK" if ok else
+        f"State B violated — @EXPLICIT: {has_expl}; metadata header: {meta}; "
+        f"package lines: {len(pkgs)}; tmp residue: {residue}; stray locks: {stray}; "
+        f"@EXPLICIT data files: {scan}; {sha_detail}; yml plain: {yml_plain}; "
+        f"FILE_LIST includes LOCK: {fl_ok}")
+    return ("PASS" if ok else "FAIL"), detail
+
+
 def section_D() -> None:
     if not LOCKDOC.is_file():
         record("D1", "FAIL", f"missing {LOCKDOC.relative_to(REPO)}")
@@ -150,28 +248,28 @@ def section_D() -> None:
            "README/docs/env-headers contain no micromamba/conda-lock/pixi references"
            if ok else f"stale manager references: {hits}")
 
-    # D4 — no invented lock file in the repository; the procedure document
-    # itself states that generation happens at WP08 on the Rocky 9.6 runner.
-    lock_files = [str(p) for p in repo_files()
-                  if p.name.endswith(".LOCK") or p.suffix.lower() == ".lock"]
-    scan = []
-    for p in repo_files():
-        if p.name == "run_r1_suite.py":
-            continue  # this file mentions the marker in test strings
-        q = REPO / p
-        if q.stat().st_size > 2_000_000:
-            continue
-        head = q.read_bytes()[:200]
-        if b"@EXPLICIT" in head:
-            scan.append(str(p))
-    declares = ("WP08" in text and ("not generated" in text.lower()
-                or "no lock file" in text.lower() or "remain" in text.lower()))
-    ok = not lock_files and not scan and declares
-    record("D4", "PASS" if ok else "FAIL",
-           "no lock file exists in the repository; procedure document declares "
-           "generation deferred to WP08 (Rocky 9.6 runner)"
-           if ok else f"unexpected lock artifacts: {lock_files + scan}; "
-                      f"WP08 deferral statement present: {declares}")
+    # D4 — LOCK-aware (FINAL-CLOSURE-01 WP04 bounded upgrade). Two legitimate
+    # states; see check_d4(). Historical State A semantics are preserved verbatim
+    # for the pre-Rocky condition; State B validates a real Rocky LOCK.
+    st, why = check_d4(REPO, lock_doc_text=text)
+    record("D4", st, why)
+
+
+def section_D5() -> None:
+    """D5 — D4 lock-state unit tests (FINAL-CLOSURE-01 WP04; new tests numbered
+    separately per taskbook §VII, historical A–E rows untouched)."""
+    try:
+        import importlib.util
+        tp = Path(__file__).with_name("test_d4_lock_state.py")
+        spec = importlib.util.spec_from_file_location("test_d4_lock_state", tp)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        npass, nfail, notes = mod.run_all(REPO)
+        record("D5", "PASS" if nfail == 0 else "FAIL",
+               f"LOCK-state unit tests (D4a–D4f): {npass} pass / {nfail} fail"
+               + (f"; problems: {notes}" if notes else ""))
+    except Exception as exc:  # noqa: BLE001 — a broken test program IS a failure
+        record("D5", "FAIL", f"test program error: {exc!r}")
 
 
 # ---------------------------------------------------------------- section E
@@ -313,6 +411,7 @@ def main() -> int:
                   "R1_STUBVENV": os.environ.get("R1_STUBVENV", "")},
                  "output manifest (WP03)")
     section_D()
+    section_D5()
     section_E()
 
     n_fail = sum(1 for _, s, _ in RESULTS if s == "FAIL")
