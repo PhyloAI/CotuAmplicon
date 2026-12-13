@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """R1-WP01 identifier-safety tests (R1 regression suite, part A).
 
-Covers the mandatory tests of the R1 taskbook WP01 section 1.6. Every
+Covers the mandatory tests of the R1 taskbook WP01 section 1.6, extended by
+R1-BC01 WP03 with the whitespace-policy tests T14-T22 (raw-CSV whitespace
+rejection, genuine-empty skip preservation, dual entry-point coverage). Every
 rejection test additionally verifies the zero-change contract:
   * non-zero exit code + diagnostic identifying file/field/row;
   * no output directory created when it did not exist;
@@ -244,6 +246,44 @@ def main() -> int:
     ok = (r.returncode != 0 and "composite output filename collision" in r.stderr
           and not (scratch / "out_T13").exists() and not leak)
     record("T13 composite filename collision REJECT", ok, f"rc={r.returncode}")
+
+    # ---- R1-BC01 WP03: whitespace policy tests (taskbook 5.2). Same
+    # reject_case harness => identical zero-change contract (5.3): non-zero
+    # exit + IDENTIFIER ERROR + absent outdir untouched + sentinel tree
+    # byte-identical + no stray files. Raw CSV input, no function-level probes.
+    reject_case("T14", " S1", scratch, "sample")   # leading whitespace
+    reject_case("T15", "S1 ", scratch, "sample")   # trailing whitespace
+    reject_case("T16", "   ", scratch, "sample")   # whitespace-only != empty
+    reject_case("T17", " G1", scratch, "gene")
+    reject_case("T18", "G1 ", scratch, "gene")
+    reject_case("T19", "   ", scratch, "gene")
+
+    # T20/T21: genuine (zero-length) empty fields keep the existing skip policy
+    bc.write_text(bc.read_text().rstrip("\n") + "\nGGGGGGGG,\n", newline="")
+    r = run_divide(bc, scratch / "primer.csv", scratch / "in_MERGED.fastq",
+                   scratch / "out_T20", scratch / "config.yaml")
+    ok = r.returncode == 0 and "IDENTIFIER ERROR" not in r.stderr
+    record("T20 empty sample row: skip policy preserved (BC01 re-check)", ok, f"rc={r.returncode}")
+    shutil.copy(DEMO / "barcode.csv", bc)
+    pr.write_text(pr.read_text().rstrip("\n") + "\n,ACGGT,AAACC\n", newline="")
+    r = run_divide(bc, pr, scratch / "in_MERGED.fastq",
+                   scratch / "out_T21", scratch / "config.yaml")
+    ok = r.returncode == 0 and "IDENTIFIER ERROR" not in r.stderr
+    record("T21 empty gene row: skip policy preserved (BC01 re-check)", ok, f"rc={r.returncode}")
+    shutil.copy(DEMO / "primer.csv", pr)
+
+    # T22 second entry point (taskbook 5.4 B): run_pipeline.sh pre-flight uses
+    # the SAME validator on the SAME tables -> reject before outdir creation.
+    bc.write_text(bc.read_text().rstrip("\n") + "\nAAAAAAAA, S1\n", newline="")
+    shutil.copy(bc, scratch / "pipeline_barcode.csv")
+    r = run_pipeline(["--lane", "L001:fake_R1.fastq:fake_R1.fastq",
+                      "--barcode", "pipeline_barcode.csv", "--primer", "primer.csv",
+                      "--outdir", "out_T22"], scratch)
+    ok = (r.returncode != 0 and "IDENTIFIER ERROR" in (r.stderr + r.stdout)
+          and not (scratch / "out_T22").exists())
+    record("T22 whitespace sample REJECT via run_pipeline pre-flight (shared validator)", ok,
+           f"rc={r.returncode}" + ("" if ok else f" out={(r.stdout + r.stderr)[-400:]!r}"))
+    shutil.copy(DEMO / "barcode.csv", bc)
 
     shutil.rmtree(scratch, ignore_errors=True)
     failed = [n for n, ok in RESULTS if not ok]
