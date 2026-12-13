@@ -1,8 +1,8 @@
 # CotuAmplicon package file inventory
-# Generated from the git tree of branch v1-rocky96-r1-bounded-correction (commit 960a2c5 + pending tests/r1/run_r1_suite.py).
+# Generated from the git tree of branch release-v1.0.0 (commit 1bf6441 + pending docs/CotuAmplicon_Scientific_Workflow_V1.0.md).
 # Paths are repository-relative regular files, sorted deterministically (LC_ALL=C byte order).
 # Hidden files are included. Directory entries are not listed. FILE_LIST.txt excludes itself.
-# Total files listed: 49
+# Total files listed: 50
 .gitignore
 CHANGELOG.md
 CITATION.cff
@@ -29,6 +29,7 @@ docs/03_input_preparation.md
 docs/04_full_workflow.md
 docs/05_output_interpretation.md
 docs/06_troubleshooting.md
+docs/CotuAmplicon_Scientific_Workflow_V1.0.md
 docs/WORKFLOW-CONTRACT-v1.1-candidate.md
 envs/cotu_amplicon.yml
 envs/cotu_amplicon_optional_rocky96.yml
