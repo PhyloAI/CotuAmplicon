@@ -248,13 +248,17 @@ def section_E() -> None:
     #   - path/checksum manifests (FILE_LIST.txt, SHA256SUMS.txt) which
     #     legitimately contain the filename RELEASE-v0.1.0.md;
     #   - this checker file (its own rule text);
-    #   - R1_GOVERNANCE/** governance evidence (package layer) whose reports
-    #     quote version history as narrative.
+    #   - **_GOVERNANCE/** governance evidence (package layers: R1_GOVERNANCE,
+    #     BC01_GOVERNANCE, BR01_GOVERNANCE, RELEASE01_GOVERNANCE) whose reports
+    #     quote version history as narrative. (RELEASE-01 generalization of the
+    #     original R1_GOVERNANCE-only exclusion: package governance layers are
+    #     by design NOT part of the published software surface; the scan of
+    #     every published-surface file is unchanged. Register: RELEASE-01.)
     scan_skip = hist_whitelist | {"FILE_LIST.txt", "SHA256SUMS.txt",
                                   "run_r1_suite.py"}
     stray: list[str] = []
     for p in repo_files():
-        if p.name in scan_skip or "R1_GOVERNANCE" in p.parts:
+        if p.name in scan_skip or any(part.endswith("_GOVERNANCE") for part in p.parts):
             continue
         if p.suffix.lower() not in (
                 ".md", ".cff", ".yml", ".yaml", ".txt", ".sh", ".py"):
