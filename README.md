@@ -91,8 +91,17 @@ scripts/     divide_amplicons.py, consensus_pick.py, curation_flags.py, pool_uni
 config/      config.example.yaml
 demo/        synthetic demo dataset with expected outputs (see demo/README.md)
 envs/        conda environment definitions (required + optional; LOCK procedure)
-docs/        the seven-document user guide (01..06 + this README)
+docs/        user guide (01..06) + authoritative references (below)
 ```
+
+Beyond the user guide (`docs/01`–`06`), two reference documents live in `docs/`:
+
+- `CotuAmplicon_Scientific_Workflow_V1.0.md` — the authoritative workflow
+  description: stage-by-stage behavior with code-evidence pointers, the parameter
+  contract, quality-control points, and the registered publication↔implementation
+  differences (read this before citing the method).
+- `WORKFLOW-CONTRACT-v1.1-candidate.md` (content V1.2) — the interface contract:
+  exact input/output grammar, failure semantics, and re-run policy.
 
 First run on a fresh install? Verify the software end-to-end with the built-in
 [synthetic demo](demo/README.md) before pointing the pipeline at real data.

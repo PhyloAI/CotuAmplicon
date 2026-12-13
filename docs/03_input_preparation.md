@@ -28,6 +28,21 @@ Rules enforced at load time (a fatal error names the file):
 - Extra columns are ignored. Standard DNA alphabet.
 - A common mistake: putting the primer table here. The loader stops you: `must contain columns: barcode,sample`.
 
+**Identifier rules — the `sample` column (and the `gene` column of the primer table, same policy).**
+Identifiers name output files (`<sample>-<gene>.fastq`), so they are validated at
+pre-flight against a strict, conservative policy — violations reject the run with one
+`[ERROR]` per offending row and nothing is created; nothing is ever silently
+trimmed, repaired, or renamed:
+
+- allowed characters `A–Z a–z 0–9 _ - .`, first character alphanumeric, length 1–100;
+- any whitespace anywhere (leading, trailing, internal, tab) is rejected; `/` or `\`,
+  control characters, and a bare `.` / `..` are rejected;
+- a row that ENDS before the column (no trailing comma) is malformed input → rejected;
+- a genuinely EMPTY field (zero-length, e.g. the row `AGACCAGACC,`) stays the existing
+  documented skip — the row is ignored;
+- two rows whose `<sample>-<gene>` combination would write the SAME output file are
+  rejected as a collision before the run starts.
+
 ## 3. Primer table (`--primer`)
 
 CSV with header exactly:

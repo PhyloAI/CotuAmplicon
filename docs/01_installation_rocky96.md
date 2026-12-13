@@ -69,6 +69,9 @@ managers are out of scope for the supported path.)
 
 ## 3. Create the CotuAmplicon environment
 
+The single-page dependency manifest — what is required, imported, invoked, and
+optional — is [`envs/DEPENDENCIES.md`](../envs/DEPENDENCIES.md).
+
 From a clone of the repository:
 
 ```bash
@@ -76,6 +79,11 @@ git clone https://github.com/PhyloAI/CotuAmplicon.git
 cd CotuAmplicon
 conda create -y --strict-channel-priority -f envs/cotu_amplicon_rocky96.yml -n cotu_amplicon_v1
 ```
+
+Automated alternative (does exactly the steps of this document — platform guard,
+pinned Miniforge opt-in, environment creation from the same files, then the checks
+below; refuses to touch an existing environment): `bash envs/install_rocky96.sh`
+(`--help` for options; review with `--dry-run` first).
 
 Activate it:
 
@@ -105,11 +113,16 @@ python -c "import Bio, regex, yaml; print('modules OK')"
 
 # the pipeline's own environment gate (from the repo root)
 bash workflow/00_check_env.sh
+
+# exact version check against the pinned manifest (envs/DEPENDENCIES.md)
+bash envs/verify_versions.sh
 ```
 
 `00_check_env.sh` must end with `Environment check finished`; any `[ERROR]` line
 names exactly what is missing. `[WARN]` lines are optional/manual-downstream
-tools only.
+tools only. `verify_versions.sh` exits non-zero on any version mismatch
+(solve drift) — report it, do not silently accept it; `vsearch` must be exactly
+2.28.1.
 
 ## 5. Troubleshooting quick links
 
