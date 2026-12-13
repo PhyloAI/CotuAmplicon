@@ -732,11 +732,12 @@ def main() -> None:
 
     # R1-WP01: validate identifier tables BEFORE prepare_output_dir() and
     # before ANY output directory/file is created (zero-change refusal).
-    # Loading is moved ahead of prepare_output_dir() unchanged; the
+    # R1-BC01: validation additionally runs BEFORE the loaders, so raw
+    # identifier validation precedes any identifier normalization (the loaders
+    # strip sample/gene); for validated identifiers the loader-side strip() is
+    # a no-op and processing results for valid inputs are unchanged. The
     # validation module reads the same tables through its own parser so the
     # policy lives in exactly one place (scripts/validate_identifier.py).
-    barcode_map = read_barcode_csv(args.barcode_file)
-    primer_records = read_primer_csv(args.primer_file, max_mismatch)
     table_errors = vid.validate_tables(args.barcode_file, args.primer_file)
     if table_errors:
         for e in table_errors:
@@ -744,6 +745,8 @@ def main() -> None:
         raise SystemExit(
             f"[IDENTIFIER ERROR] {len(table_errors)} identifier validation problem(s) "
             f"in the input tables; input rejected, no output was created.")
+    barcode_map = read_barcode_csv(args.barcode_file)
+    primer_records = read_primer_csv(args.primer_file, max_mismatch)
 
     staging = prepare_output_dir(final_outdir, force=args.force)
     outdir = staging if staging is not None else final_outdir

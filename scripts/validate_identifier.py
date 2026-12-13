@@ -78,10 +78,14 @@ def validate_tables(barcode_csv: str, primer_csv: str) -> List[str]:
     """Validate every non-empty sample/gene identifier plus composite-name safety.
 
     Semantics preserved (R1 taskbook WP01 section 1.4):
-      * rows with an empty sample (barcode.csv) or empty gene (primer.csv)
-        are skipped by the existing loading policy and are NOT rejected here;
+      * rows with a GENUINELY EMPTY (zero-length) sample (barcode.csv) or gene
+        (primer.csv) are skipped by the existing loading policy and are NOT
+        rejected here; a whitespace-only field is NOT empty — R1-BC01 rejects
+        it (any whitespace is illegal: leading, trailing, internal, tab);
       * duplicate-barcode last-wins and barcode normalization belong to
         read_barcode_csv() and are untouched by this function.
+    R1-BC01: sample/gene are validated as RAW values (no pre-strip); the
+    loader-side strip() remains a no-op for validated identifiers.
     Additionally rejects input tables whose <sample>-<gene> combinations
     would write the SAME BARCODE-GENE output file.
     """
@@ -90,22 +94,27 @@ def validate_tables(barcode_csv: str, primer_csv: str) -> List[str]:
     genes: Dict[str, int] = {}     # normalized gene   -> first row line number
 
     for line_no, row in _read_table_rows(barcode_csv, ("barcode", "sample")):
-        sample = (row.get("sample") or "").strip()
-        if not sample:
-            continue
+        # R1-BC01: validate the RAW field — no pre-strip. A pre-strip silently
+        # repaired invalid identifiers (e.g. ' S1' -> 'S1') and turned
+        # whitespace-only fields into silent skips, contradicting the policy.
+        raw = row.get("sample")
+        sample = "" if raw is None else raw
+        if sample == "":
+            continue  # genuine (zero-length) empty field: existing skip policy
         probs = validate_identifier(sample)
         if probs:
-            errors.append(f"{barcode_csv} field 'sample' row {line_no}: '{sample}' — " + "; ".join(probs))
+            errors.append(f"{barcode_csv} field 'sample' row {line_no}: {sample!r} — " + "; ".join(probs))
         else:
             samples.setdefault(sample, line_no)
 
     for line_no, row in _read_table_rows(primer_csv, ("gene", "forward", "reverse")):
-        gene = (row.get("gene") or "").strip()
-        if not gene:
-            continue
+        raw = row.get("gene")  # R1-BC01: RAW value; see barcode loop above
+        gene = "" if raw is None else raw
+        if gene == "":
+            continue  # genuine (zero-length) empty field: existing skip policy
         probs = validate_identifier(gene)
         if probs:
-            errors.append(f"{primer_csv} field 'gene' row {line_no}: '{gene}' — " + "; ".join(probs))
+            errors.append(f"{primer_csv} field 'gene' row {line_no}: {gene!r} — " + "; ".join(probs))
         else:
             genes.setdefault(gene, line_no)
 
