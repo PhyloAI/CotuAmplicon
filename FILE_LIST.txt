@@ -1,8 +1,8 @@
 # CotuAmplicon package file inventory
-# Generated from the git tree of branch release-v1.0.0 (commit d45ef81 + pending envs/DEPENDENCIES.md, envs/install_rocky96.sh, envs/verify_versions.sh).
+# Generated from the git tree of branch release-v1.0.0 (commit 47a26ad + pending demo/verify_demo.py).
 # Paths are repository-relative regular files, sorted deterministically (LC_ALL=C byte order).
 # Hidden files are included. Directory entries are not listed. FILE_LIST.txt excludes itself.
-# Total files listed: 53
+# Total files listed: 54
 .gitignore
 CHANGELOG.md
 CITATION.cff
@@ -23,6 +23,7 @@ demo/input/demo_MERGED.fastq
 demo/input/demo_R1.fastq
 demo/input/demo_R2.fastq
 demo/input/primer.csv
+demo/verify_demo.py
 docs/01_installation_rocky96.md
 docs/02_quick_start.md
 docs/03_input_preparation.md

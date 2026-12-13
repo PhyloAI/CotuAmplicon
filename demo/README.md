@@ -44,6 +44,12 @@ bash workflow/run_pipeline.sh \
 
 Ends with `[INFO] Pipeline completed successfully`. Re-running into `demo_results` is refused by design — use a new `--outdir`.
 
+Then verify the run mechanically against the shipped expectations:
+
+```bash
+python demo/verify_demo.py --results demo_results   # exit 0 = every check passed
+```
+
 To exercise only the core step (no FastQC/FLASH/VSEARCH binaries needed — pure Python):
 
 ```bash
