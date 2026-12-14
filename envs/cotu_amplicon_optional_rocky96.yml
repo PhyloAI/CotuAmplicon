@@ -1,0 +1,26 @@
+# CotuAmplicon V1 — OPTIONAL tools, Rocky Linux 9.6 (linux-64)
+# ---------------------------------------------------------------------------
+# Separated from the required environment (taskbook WP04). The pipeline
+# RUNS WITHOUT this file: 00_check_env.sh treats every entry below as WARN,
+# never as required.
+#
+#   multiqc  — QC aggregation; 01_qc.sh runs it best-effort when present
+#   mafft    — kept per project decision D-02; not invoked by the automated flow
+#   blast    — provides blastn/makeblastdb for the DOCUMENTED MANUAL
+#              downstream steps only (never called by run_pipeline.sh)
+#
+# Versions verified present on channel indexes (linux-64/noarch) via
+# api.anaconda.org on 2026-12-11 (WP04 api_evidence). Create AFTER and
+# ALONGSIDE the required env:
+#   conda install -y --strict-channel-priority -n cotu_amplicon_v1 \
+#     -f envs/cotu_amplicon_optional_rocky96.yml
+# ---------------------------------------------------------------------------
+channels:
+  - conda-forge
+  - bioconda
+channel_priority: strict
+
+dependencies:
+  - multiqc=1.32
+  - mafft=7.525
+  - blast=2.16.0

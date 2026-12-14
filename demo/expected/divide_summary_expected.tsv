@@ -1,0 +1,11 @@
+metric	value
+total_reads	20
+primer_pass	18
+primer_not_found	2
+barcode_valid	16
+barcode_missing	0
+barcode_incomplete	0
+barcode_mode_wrong	0
+barcode_not_in_table	2
+head_tail_barcode_unequal	0
+tail_barcode_mode_wrong	0
