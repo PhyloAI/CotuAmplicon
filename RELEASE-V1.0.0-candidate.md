@@ -1,12 +1,16 @@
-# CotuAmplicon V1.0.0 — Release Notes (FINAL RELEASE CANDIDATE)
+# CotuAmplicon V1.0.0 — Release Notes
 
 Branch `release-v1.0.0-final-closure` · Baseline `1bf6441` (accepted R1-BC01-BR01
 chain) → RELEASE-01 commits `93f6087 · d45ef81 · 97e78a1 · 47a26ad · ebe1d6a ·
-b55a708 · 61e882d` → FINAL-CLOSURE commits `0887ab5 · 4096767 · 69ce016` →
-final candidate commit (this tree) · Prepared: 2026-12-13
-Status: **V1.0.0 FINAL release candidate submitted for PI review.** Not merged,
-not tagged, not published — publication requires explicit PI authorization.
-Proposed public version identifier: `v1.0.0` (legacy pre-V1 tags are untouched
+b55a708 · 61e882d` → FINAL-CLOSURE commits `0887ab5 · 4096767 · 69ce016 · f3af763`
+→ this tree · Prepared: 2026-12-13 · Published: 2026-12-14
+Status: **V1.0.0 initial public release — branch `release-v1.0.0-final-closure`
+published to GitHub on 2026-12-14 under explicit PI release-preparation
+authorization.** The formal version tag, the GitHub Release entry and the
+`master` integration are separate PI-authorized release actions; the Rocky 9.6
+runtime evidence row below (§7) remains open until the PI-side runner produces
+it — no result here claims that runner executed.
+Public version identifier: `v1.0.0` (legacy pre-V1 tags are untouched
 history; tag creation is a PI-authorized release action).
 
 ## 0. What FINAL-CLOSURE-01 changed over the RELEASE-01 candidate
@@ -26,11 +30,12 @@ history; tag creation is a PI-authorized release action).
   code facts; install/troubleshooting docs describe the exact-pin semantics;
   LOCK procedure verification step 4 now names the SHA sidecar consumed by D4.
 - **Rocky runtime**: remains honestly UNVERIFIED — the local execution host has
-  no authorized channel to the Rocky 9.6 server. The candidate ships a
-  self-auditing server-side execution package (`FC01_ROCKY_EXEC/` in the package
-  governance layer) that produces install / strict-solve / LOCK + reconstruction /
-  demo / A1 real-symlink / B5 evidence end-to-end for PI-side execution; results
-  are to be integrated before public release (see the final execution report).
+  no authorized channel to the Rocky 9.6 server. This release ships (in the
+  candidate-package governance layer) a self-auditing server-side execution
+  package (`FC01_ROCKY_EXEC/`) that produces install / strict-solve / LOCK +
+  reconstruction / demo / A1 real-symlink / B5 evidence end-to-end for PI-side
+  execution; results are to be integrated before the formal version tag and
+  GitHub Release (see the final execution report).
 
 ## 1. Scientific purpose
 
@@ -98,7 +103,7 @@ non-scope.
 
 | Layer | Status |
 |---|---|
-| Source: wiring, orchestration, error paths, doc-command consistency | VERIFIED in development domain (integrated suite 11/11 incl. identifier 28/28, run-record 11/11, manifest 7/7; A1 9P/0F/3-deferred; B5 10/10; demo golden funnel exact) |
+| Source: wiring, orchestration, error paths, doc-command consistency | VERIFIED in development domain (integrated suite 12/12 incl. identifier 28/28, run-record 11/11, manifest 7/7, LOCK-state D5 6/6; A1 9P/0F/3-deferred; B5 10/10; BC02 exact-version tests 17/17; demo golden funnel exact) |
 | Scientific surface vs accepted baseline | ZERO-DIFF proven (all production scripts/configs/pins/demo golden values byte-identical; whole-chain diff = 11 documentation/inventory files) |
 | Runtime on Rocky Linux 9.6 (env solve/LOCK, real tool behavior, symlink semantics) | **NOT VERIFIED — target-platform runner unavailable (recorded BLOCKED—INPUT, zero fabrication); all claims labeled accordingly; no Windows result is presented as a Rocky result. Final closure ships `FC01_ROCKY_EXEC/` (execution package, recovered A1/B5 drivers SHA-registered) to produce this evidence on the PI server; integration gate documented in the final execution report** |
 

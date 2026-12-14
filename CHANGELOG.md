@@ -6,7 +6,7 @@ The format is intentionally simple at this stage and can be expanded later.
 
 ---
 
-## v1.0.0 FINAL RELEASE CANDIDATE (FINAL-CLOSURE-01) - 2026-12-13 (branch `release-v1.0.0-final-closure` from the RELEASE-01 candidate tree `61e882d`; submitted for PI review — not merged, not tagged, not published)
+## v1.0.0 (2026-12-14) — initial public release (PI-authorized release preparation; branch `release-v1.0.0-final-closure` published to GitHub on 2026-12-14; formal version tag, GitHub Release entry and `master` integration are separate PI-authorized actions)
 
 - BC02 correction (PI-relayed independent review finding): `envs/verify_versions.sh`
   rewritten from substring containment to anchored version-token extraction +
