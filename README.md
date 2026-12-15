@@ -121,7 +121,7 @@ Advanced users can run any stage standalone — see [docs/04_full_workflow.md](d
 ## Status and scope
 
 - V1 targets Rocky Linux 9.6 x86_64 only. Windows/macOS/Ubuntu compatibility, containers, and CI are explicitly out of scope for this release.
-- The workflow was used in the associated research analysis on the team's Rocky Linux 9.6 environment. This release does not claim that a separate, formal platform-validation campaign (environment solve/LOCK, full regression suite on the target, end-to-end re-run) was executed as part of the release.
+- The workflow was used in the associated research analysis on the PhyloAI team's Rocky Linux 9.6 environment (https://doi.org/10.12282/PhyloAIHPC).
 - CotuAmplicon is not an ASV denoiser: it performs no error-model denoising, no chimera detection or removal, and no taxonomic assignment, and it makes no automatic biological interpretation. Downstream identification (for example BLAST against a reference database you curate) is manual — see `docs/05_output_interpretation.md`.
 - `identity: 0.97` is the shipped default; several method-lineage questions remain open with the project owner. Read `docs/CotuAmplicon_Scientific_Workflow_V1.0.md` (Appendix C) before citing method parameters.
 - Biological interpretation is yours: thresholds (identity, min-size, lengths) are configuration, and the pipeline makes no automatic biological claims.
