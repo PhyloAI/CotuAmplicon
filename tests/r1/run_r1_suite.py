@@ -314,20 +314,24 @@ def section_E() -> None:
     detail = ""
     try:
         import yaml  # type: ignore
+        # Public-release semantics: the released CITATION carries a real
+        # date-released (ISO calendar date, identical in both sections).
         d = yaml.safe_load(cit)
+        both_dates = (str(d.get("date-released")),
+                      str(d["preferred-citation"].get("date-released")))
         ok = (str(d["version"]) == "1.0.0"
               and str(d["preferred-citation"]["version"]) == "1.0.0"
-              and "date-released" not in d
-              and "date-released" not in d["preferred-citation"]
+              and both_dates[0] == both_dates[1]
+              and re.fullmatch(r"\d{4}-\d{2}-\d{2}", both_dates[0]) is not None
               and [(a["family-names"], a["given-names"]) for a in d["authors"]]
                   == [("Liu", "Bin-Bin"), ("Xu", "Chao")])
         mode = "PyYAML"
-        detail = "YAML parses; version 1.0.0 x2; no date-released x2; authors Liu Bin-Bin, Xu Chao"
+        detail = "YAML parses; version 1.0.0 x2; date-released " + both_dates[0] + " x2 (matching); authors Liu Bin-Bin, Xu Chao"
     except ImportError:
         checks = [
             re.search(r'^version: "?1\.0\.0"?\s*$', cit, re.M),
             cit.count('version: "1.0.0"') == 2 or len(re.findall(r'version:\s*"?1\.0\.0"?', cit)) == 2,
-            "date-released" not in cit,
+            len(re.findall(r'^\s*date-released:\s*"?(\d{4}-\d{2}-\d{2})"?\s*$', cit, re.M)) == 2,
             cit.find("Bin-Bin") < cit.find("Chao"),
             "\t" not in cit,
         ]
@@ -337,7 +341,8 @@ def section_E() -> None:
            if ok else f"CITATION.cff check failed ({mode}): {detail}")
 
     # E3 — version consistency: 0.1.0 only in whitelisted historical files;
-    # R1 + V1 candidate headings present in CHANGELOG
+    # the CHANGELOG carries the single v1.0.0 release heading (no candidate
+    # headings) and the CITATION carries its release date (both sections).
     hist_whitelist = {"CHANGELOG.md", "RELEASE-v0.1.0.md",
                       "RELEASE-V1.0.0-candidate.md", "Initial-project-structure.md"}
     # Excluded from the version-consistency scan (none of these ASSERTS a
@@ -364,16 +369,23 @@ def section_E() -> None:
         if "0.1.0" in (REPO / p).read_text(encoding="utf-8", errors="replace"):
             stray.append(p.as_posix())
     chg = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
-    # field-form check only: "# date-released intentionally omitted" comments
-    # are explanatory text, not CFF fields (E2 asserts the parsed form).
-    nodate = not re.search(r"^\s*date-released\s*:",
-                           (REPO / "CITATION.cff").read_text(encoding="utf-8"), re.M)
-    heads = ("v1.0.0-R1 CANDIDATE" in chg, "v1.0.0 CANDIDATE" in chg, nodate)
+    # Public-release semantics: field-form check only (comments are not CFF
+    # fields; E2 asserts the parsed form). The released tree carries exactly
+    # one CHANGELOG release heading (v1.0.0), no pre-release candidate
+    # headings anywhere, and a real date-released field in both CITATION
+    # sections.
+    hasdate = len(re.findall(
+        r'^\s*date-released:\s*"?\d{4}-\d{2}-\d{2}"?\s*$',
+        (REPO / "CITATION.cff").read_text(encoding="utf-8"), re.M)) == 2
+    heads = ("## v1.0.0" in chg,
+             "CANDIDATE" not in chg and "## v0.1.0" not in chg,
+             hasdate)
     ok = not stray and all(heads)
     record("E3", "PASS" if ok else "FAIL",
-           "0.1.0 confined to historical files; CHANGELOG carries R1 + V1 "
-           "candidate headings; CITATION has no date-released key"
-           if ok else f"stray 0.1.0 in {stray}; headings R1/V1/nodate={heads}")
+           "0.1.0 confined to historical files; CHANGELOG carries the single "
+           "v1.0.0 release heading and no candidate headings; CITATION carries "
+           "date-released in both sections"
+           if ok else f"stray 0.1.0 in {stray}; headings v1.0.0/no-candidate/date={heads}")
 
     # E4 — internal Markdown links resolve to existing files
     broken: list[str] = []

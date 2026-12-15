@@ -1,16 +1,13 @@
 # CotuAmplicon package file inventory
-# Generated from the git tree of branch release-v1.0.0-final-closure (commits 61e882d + 0887ab5 + pending WP04 files: tests/r1/test_d4_lock_state.py; run_r1_suite.py D4 state-aware + D5 row).
+# Generated from the v1.0.0 public release tree.
 # Paths are repository-relative regular files, sorted deterministically (LC_ALL=C byte order).
 # Hidden files are included. Directory entries are not listed. FILE_LIST.txt excludes itself.
-# Total files listed: 58
+# Total files listed: 54
 .gitignore
 CHANGELOG.md
 CITATION.cff
-Initial-project-structure.md
 LICENSE
 README.md
-RELEASE-V1.0.0-candidate.md
-RELEASE-v0.1.0.md
 config/config.example.yaml
 demo/INPUT-CHECKSUMS.sha256
 demo/README.md
@@ -31,9 +28,8 @@ docs/04_full_workflow.md
 docs/05_output_interpretation.md
 docs/06_troubleshooting.md
 docs/CotuAmplicon_Scientific_Workflow_V1.0.md
-docs/WORKFLOW-CONTRACT-v1.1-candidate.md
+docs/WORKFLOW-CONTRACT-v1.2.md
 envs/DEPENDENCIES.md
-envs/cotu_amplicon.yml
 envs/cotu_amplicon_optional_rocky96.yml
 envs/cotu_amplicon_rocky96.LOCK-PROCEDURE.md
 envs/cotu_amplicon_rocky96.yml

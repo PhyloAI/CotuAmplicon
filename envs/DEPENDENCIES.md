@@ -10,7 +10,7 @@ Companion scripts: `envs/install_rocky96.sh` (create the environment),
 `envs/verify_versions.sh` (check installed versions against this manifest),
 `workflow/00_check_env.sh` (presence gate run by the pipeline itself).
 Procedure for the exact resolved set: `envs/cotu_amplicon_rocky96.LOCK-PROCEDURE.md`
-(lock generation remains a target-platform step; joint solvability NOT VERIFIED).
+(lock generation remains a target-platform step; joint solvability has not been independently re-verified by a separate platform-validation campaign as part of this release).
 
 ## 1. Interpreter and Python packages (required)
 
@@ -56,7 +56,7 @@ without any of these; `00_check_env.sh` reports them as `[WARN]`, never `[ERROR]
 | Tool | Pinned version | Status |
 |---|---|---|
 | multiqc | 1.32 | optional best-effort QC aggregation (`01_qc.sh` runs it when present) |
-| mafft | 7.525 | declared per project decision D-02; **invoked by nothing** |
+| mafft | 7.525 | declared by the project's MAFFT decision; **invoked by nothing** |
 | blast | 2.16.0 | provides `blastn`/`makeblastdb` for documented MANUAL downstream steps only |
 
 Over-declared packages removed from the legacy environment file during the

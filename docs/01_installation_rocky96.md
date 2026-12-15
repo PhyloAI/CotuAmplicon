@@ -1,9 +1,11 @@
 # Installing CotuAmplicon on Rocky Linux 9.6
 
 Target: Rocky Linux 9.6, x86_64, **user-level install — no root required**.
-Status: commands below are the V1 procedure; they are executed and stamped on the
-Rocky 9.6 reference machine at release validation (WP08). As of this document
-revision the steps are source-level checked but not yet run end-to-end on Rocky.
+Status: commands below are the V1 procedure, source-level checked. The workflow
+was used in the associated research analysis on the team's Rocky Linux 9.6
+environment; re-running this installation document end-to-end on a reference
+machine as a separate formal validation pass is a follow-up, not a claim of this
+release.
 
 ## 0. What you need
 

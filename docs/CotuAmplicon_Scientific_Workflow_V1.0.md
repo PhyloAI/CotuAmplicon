@@ -5,16 +5,18 @@ document disagree, this document is the workflow reference; where this document 
 the code disagree, the code wins and the discrepancy is a defect to be registered
 (see Appendix C for already-registered publication↔implementation differences).
 
-Program: COTUAMP-V1.0.0-RELEASE-01 · WP01 · Branch `release-v1.0.0`
-(content lineage: V1.0.0 candidate `6c6c0bf` → R1 `2b03a78` → R1-BC01 `01beda4` →
-R1-BC01-BR01 `1bf6441`; all code anchors below are at commit `1bf6441`).
+This document ships with CotuAmplicon v1.0.0; all code anchors below refer to
+the v1.0.0 release tree.
 Reference environment: Rocky Linux 9.6 (single target platform).
 
 Evidence discipline (applies to every statement): every workflow claim in this
 document reflects code that **exists** and was source-verified in the development
-domain. Runtime behavior on Rocky Linux 9.6 is **NOT VERIFIED** until a real
-end-to-end run on the target platform (release-plan WP04). Nothing in this document
-may be cited as Rocky-verified evidence. Line numbers are as of commit `1bf6441`.
+domain. The workflow was used in the associated research analysis on the team's
+Rocky Linux 9.6 environment; this document does not claim that a separate, formal
+platform-validation campaign (end-to-end re-run, environment solve/LOCK, full
+regression suite) was executed on the target platform as part of this release, and
+no statement here should be cited as the result of such a campaign. Line numbers
+are as of the v1.0.0 release tree.
 
 ---
 
@@ -80,8 +82,10 @@ source module `scripts/validate_identifier.py` before anything is created.
 
 Single target platform: **Rocky Linux 9.6** (`envs/cotu_amplicon_rocky96.yml` +
 `envs/cotu_amplicon_rocky96.LOCK-PROCEDURE.md`). Windows/macOS/Ubuntu, multi-platform
-CI, and containers are explicit non-scope. *No requirement below is verified as
-installable/runnable on Rocky 9.6 yet — see §11 and release-plan WP04.*
+CI, and containers are explicit non-scope. *Platform statement: these requirements were
+applied by the team on Rocky Linux 9.6 in the associated research analysis; a
+separate formal platform-validation campaign was not executed for this release
+— see §11.*
 
 The environment gate (`workflow/00_check_env.sh`) is the authoritative, machine-checked
 declaration of what the pipeline needs; it checks four tiers:
@@ -90,7 +94,7 @@ declaration of what the pipeline needs; it checks four tiers:
 |---|---|---|
 | REQUIRED executables (L31) | `python`, `fastqc`, `vsearch`, and `flash2` **or** `flash` | hard fail before any compute, with conda fix suggestion |
 | REQUIRED Python modules (L9 comment + tier code) | `regex`, `Bio` (Biopython), `yaml` (PyYAML) | hard fail |
-| OPTIONAL tools (L66–74) | `multiqc` (QC aggregation, best-effort); `mafft` (**declared but invoked by nothing** — kept in the environment spec by project decision D-02; Appendix C-2) | `[WARN]`, run proceeds |
+| OPTIONAL tools (L66–74) | `multiqc` (QC aggregation, best-effort); `mafft` (**declared but invoked by nothing** — kept in the environment spec by the project's MAFFT decision; Appendix C-2) | `[WARN]`, run proceeds |
 | MANUAL DOWNSTREAM (L78) | `blastn`, `makeblastdb` — **NOT called by the automated pipeline**; listed only for the user's downstream reference | `[WARN]`, run proceeds |
 
 Additionally: `sed` is executed directly by the consensus stage (Appendix A `06`
@@ -179,7 +183,7 @@ effective values are echoed per run and snapshotted in `run_record/`.
 **Protected scientific values.** `cluster: identity 0.97`, `minsize 5`, `topn 1`
 (`config/config.example.yaml` L22–25; code fallbacks `consensus_pick.py` L44–46) and
 the **vsearch 2.28.1** environment anchor are PI-controlled scientific parameters.
-No release-workflow step of the V1.0.0 candidate chain changes any of them, and this
+No step of the V1.0.0 release changed any of them, and this
 document does not propose values — see the open items in Appendix C.
 
 `demo/input/config.yaml` deliberately sets `max_primer_mismatch: 1` (error-free
@@ -256,8 +260,8 @@ QC is multi-layered; each layer is an artifact, not a promise:
 
 Abundance semantics note: the size values the funnel relies on are the `;size=`
 labels produced by the corrected consensus chain (Appendix C-4; behavior
-source- and runtime-verified for vsearch 2.28.1 in the development domain per the
-project audit record, NOT VERIFIED on the target platform).
+verified for vsearch 2.28.1 in the development domain; the target-platform arm
+awaits a separate platform-validation run).
 
 ## 10. Error handling
 
@@ -296,7 +300,7 @@ you did not create.**
    only widens the forward search window), and the optional strict head/tail
    cross-check concerns barcodes, not the reverse primer; whether the reverse
    primer should gate amplicon acceptance is a registered open decision
-   (Appendix C-3; exact code facts in FINAL-CLOSURE-01 decision brief D-03).
+   (Appendix C-3).
 4. **No chimera detection, no error-model denoising.** The consensus candidates are
    centroid-cluster consensus under abundance filtering; they are not ASVs and no
    chimera screen runs in the flow.
@@ -306,10 +310,12 @@ you did not create.**
 6. **`topn: 1` discards intra-group diversity by default** — one candidate per
    group; lower-abundance variants inside a group are invisible in `.top.fasta`
    (inspectable in `.cons.fasta` / `.cons.min.fasta`).
-7. **Target-platform runtime is NOT VERIFIED.** All behavior claims are
-   source-level + development-domain orchestrated/smoked; Rocky 9.6 end-to-end
-   execution, environment-file joint solvability (LOCK procedure output), and the
-   demo's post-Rocky re-stamping are open items of the release plan.
+7. **No separate platform-validation campaign is claimed by this release.** The
+   workflow was used in the associated research analysis on the team's Rocky Linux
+   9.6 environment. Behavior claims here are source-level plus development-domain
+   test evidence; an independent target-platform validation (end-to-end re-run,
+   environment joint solvability/LOCK, demo re-stamping) was not executed as part
+   of this release and must not be inferred.
 8. **The shipped demo validates software behavior only** (synthetic reads;
    `demo/README.md`); it validates no biology, and a green demo run is a
    prerequisite for — never a substitute for — a real-data validation.
@@ -339,7 +345,7 @@ really executed by the pipeline — not merely documented.
 
 **Not steps of the workflow** (existence-checked as *declared or manual only*,
 therefore never to be documented as required): `mafft` (in env spec, invoked by
-nothing — decision D-02 record), `blastn`/`makeblastdb` (manual downstream, gate tier
+nothing — the project's MAFFT decision), `blastn`/`makeblastdb` (manual downstream, gate tier
 4), `multiqc` (optional best-effort QC aggregation only).
 
 ## Appendix B — Functional tiers
@@ -349,28 +355,27 @@ nothing — decision D-02 record), `blastn`/`makeblastdb` (manual downstream, ga
 | **Core scientific flow** | merge → trim → divide → (pool) → consensus → curation | the analysis itself; scientific parameters are PI-protected (§6) |
 | **Engineering hardening** (added by the safety workstream, output-neutral) | pre-flight validator (single source), one-invocation-one-directory policy, A1 divide ownership/quarantine, B5 generation-safe pooling, run record + output manifest, stage-runner exit-code preservation | auditability and data-safety; does not alter accepted record-level outputs |
 | **Optional quality** | multiqc | adds `multiqc_report.html` when present; absence never fails a run |
-| **Declared, not invoked** | mafft (D-02), blastn/makeblastdb (manual) | must not be presented as pipeline steps; see Appendix C-2 |
-| **NOT VERIFIED layer** | any Rocky 9.6 runtime claim; env-file joint solvability (LOCK output); consensus-chain execution on Linux | open until the target-platform run; never cite as verified |
+| **Declared, not invoked** | mafft (MAFFT decision), blastn/makeblastdb (manual) | must not be presented as pipeline steps; see Appendix C-2 |
+| **Awaiting separate platform validation** | a formal target-platform campaign (end-to-end re-run; env-file joint solvability/LOCK; consensus-chain execution on Linux under test conditions) | the workflow ran in the team's research analysis on Rocky 9.6, but this release is not an independent platform-validation campaign and must not be cited as one |
 
 ## Appendix C — Registered publication↔implementation differences
 
 Discipline: differences are **registered, not silently fixed**; scientific parameter
-values and method choices are PI decisions. Each item's authoritative record is the
-SRMV decision brief/addendum; this appendix states the workflow-relevant consequence.
+values and method choices are PI decisions. Each item remains open pending the project owner's decision; this appendix
+states the workflow-relevant consequence.
 
-| ID | Manuscript / published claim | Implemented behavior (code at `1bf6441`) | Status | Consequence in this document |
+| ID | Manuscript / published claim | Implemented behavior (v1.0.0 code) | Status | Consequence in this document |
 |---|---|---|---|---|
-| C-1 | manuscript: "VSEARCH at 95% similarity" | default `identity: 0.97` (config L22 + code fallback L44) | **REGISTERED — PENDING PI** (brief D-01; interim posture: narrative reconciliation, no numeric ruling before the sensitivity study) | §6 states the shipped value; §11.2 states the open provenance; neither is presented as the settled method value |
-| C-2 | published Cotu operational method: whole-set MAFFT alignment + majority rule + low-frequency-base removal + end-region procedures | VSEARCH `--cluster_size` centroid clustering + `--consout` consensus; `mafft` is declared in the environment and checked at the gate but **invoked by nothing** | **REGISTERED — PENDING PI** (brief D-02; MAFFT-fate decision open) | §11.1 warns against citing code as the published procedure; Appendix A lists mafft as not-a-step |
-| C-3 | reverse primer described as part of the marker method | gene assignment uses the forward-primer window hit only; the reverse-primer fuzzy pattern is compiled (L601) and stored (L605) but has **no consumer** — no read is ever matched against it; its only functional footprint is widening the forward search window via `window_len = max(len(forward), len(reverse), 50)` (L606→L657); the optional `strict_barcode` tail check (L692–697) cross-checks the 3′-end **barcode** reverse-complement against the head barcode and involves no reverse-primer sequence (phrasing corrected 2026-12-13, FINAL-CLOSURE-01 WP05/WP06 — code unchanged) | **REGISTERED — PENDING PI** (brief D-03: amplicon-integrity semantics open) | §2/§4 describe exactly the implemented use; §11.3 flags the open question |
-| C-4 | (tool-semantics, audit-verified) vsearch `--consout` labels consensus records with `;seqs=` = number of input records in the cluster (vsearch 2.28.1, source+runtime verified in the development domain) | the chain rewrites `;seqs=` → `;size=` (L62) so `--sortbysize --minsize` reads the abundance correctly | **VERIFIED at development domain for the labeled semantics** (project addendum; target-platform arm NOT VERIFIED); the rename itself is deterministic Python-called `sed` | §4/§9 state the abundance semantics the funnel relies on; no behavior change is implied |
+| C-1 | manuscript: "VSEARCH at 95% similarity" | default `identity: 0.97` (config L22 + code fallback L44) | **OPEN — pending project-owner decision** (interim posture: narrative reconciliation; no numeric ruling before the sensitivity study) | §6 states the shipped value; §11.2 states the open provenance; neither is presented as the settled method value |
+| C-2 | published Cotu operational method: whole-set MAFFT alignment + majority rule + low-frequency-base removal + end-region procedures | VSEARCH `--cluster_size` centroid clustering + `--consout` consensus; `mafft` is declared in the environment and checked at the gate but **invoked by nothing** | **OPEN — pending project-owner decision** (MAFFT-fate decision open) | §11.1 warns against citing code as the published procedure; Appendix A lists mafft as not-a-step |
+| C-3 | reverse primer described as part of the marker method | gene assignment uses the forward-primer window hit only; the reverse-primer fuzzy pattern is compiled (L601) and stored (L605) but has **no consumer** — no read is ever matched against it; its only functional footprint is widening the forward search window via `window_len = max(len(forward), len(reverse), 50)` (L606→L657); the optional `strict_barcode` tail check (L692–697) cross-checks the 3′-end **barcode** reverse-complement against the head barcode and involves no reverse-primer sequence (code unchanged) | **OPEN — pending project-owner decision** (amplicon-integrity semantics open) | §2/§4 describe exactly the implemented use; §11.3 flags the open question |
+| C-4 | (tool-semantics, audit-verified) vsearch `--consout` labels consensus records with `;seqs=` = number of input records in the cluster (vsearch 2.28.1, source+runtime verified in the development domain) | the chain rewrites `;seqs=` → `;size=` (L62) so `--sortbysize --minsize` reads the abundance correctly | **verified at development domain for the labeled semantics** (target-platform arm awaits a separate platform-validation run); the rename itself is deterministic Python-called `sed` | §4/§9 state the abundance semantics the funnel relies on; no behavior change is implied |
 
 No item in this appendix authorizes a code or parameter change; each remains open
-until the PI accepts the corresponding brief.
+until the project owner decides.
 
 ---
 
-*Cross-references:* interface contract `docs/WORKFLOW-CONTRACT-v1.1-candidate.md`
-(content V1.2); user-level usage `docs/02_quick_start.md`, `docs/04_full_workflow.md`;
-demo golden values `demo/README.md`; decision-brief evidence lives in the project
-audit archive (SRMV register, briefs D-01/D-02/D-03 and the size-semantics addendum).
+*Cross-references:* interface contract `docs/WORKFLOW-CONTRACT-v1.2.md`;
+user-level usage `docs/02_quick_start.md`, `docs/04_full_workflow.md`;
+demo golden values `demo/README.md`.

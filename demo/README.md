@@ -83,8 +83,8 @@ python scripts/divide_amplicons.py /tmp/trimmed.fastq -b demo/input/barcode.csv 
 
 ## Provenance of the expected values (and its honest limits)
 
-- The `expected/*.tsv` files were produced by **executing the current `scripts/divide_amplicons.py` and `scripts/trim_reads.py` on this exact input** (2026-12-11, development domain, Python 3.11-series environment). Divide/trim are pure Python and deterministic, so these numbers are exact on the reference environment too — WP08 re-stamps them on Rocky 9.6 as part of the full run.
-- Consensus/curation expectations above follow from documented vsearch clustering of identical reads; they carry **WP08 verification status** (they require the real binaries and were not executed in the development domain).
+- The `expected/*.tsv` files were produced by **executing the current `scripts/divide_amplicons.py` and `scripts/trim_reads.py` on this exact input** (2026-12-11, development domain, Python 3.11-series environment). Divide/trim are pure Python and deterministic, so these numbers are exact on the reference environment too; re-stamping them on Rocky 9.6 belongs to a separate target-platform run.
+- Consensus/curation expectations above follow from documented vsearch clustering of identical reads; they require the real binaries and were not executed in the development domain — their target-platform confirmation belongs to a separate platform run.
 - `demo/input/config.yaml` sets `max_primer_mismatch: 1` deliberately: the synthetic reads are error-free, and exact matching makes `primer_not_found` deterministic. **Real data should keep the code default (4)** — do not copy the demo config into production runs.
 
 ## Demo validation ≠ data validation

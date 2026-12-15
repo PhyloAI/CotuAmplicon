@@ -3,9 +3,7 @@ message: "If you use CotuAmplicon, please cite the repository and the associated
 title: "CotuAmplicon"
 type: software
 version: "1.0.0"
-# The release-date field is intentionally omitted until the formal
-# publication (version tag / GitHub Release) is executed by the PI: the
-# actual release day is entered then, never a placeholder or estimate.
+date-released: "2026-12-15"
 abstract: >
   CotuAmplicon is a Linux-first workflow for processing tagged Illumina
   paired-end amplicon data under the Cotu framework, from raw reads to
@@ -34,4 +32,4 @@ preferred-citation:
     - family-names: "Xu"
       given-names: "Chao"
   version: "1.0.0"
-  # release-date field intentionally omitted (see note above).
+  date-released: "2026-12-15"

@@ -1,10 +1,8 @@
-# CotuAmplicon Workflow Contract — V1.2 (candidate)
+# CotuAmplicon Workflow Contract — V1.2
 
-Document filename retained for inbound-link compatibility; content version is V1.2 candidate.
-
-Program: COTUAMP-V1-ROCKY96-WORKFLOW-01 · WP03 (maintained) · Branch `v1-rocky96-r1-bc01` (content lineage: v1.1 `0d9679c` @ `v1-rocky96` → V1 `6c6c0bf` → R1 `2b03a78` → R1-BC01; see Revision History)
-Reference environment: Rocky Linux 9.6 (single target; taskbook §2.1)
-Contract discipline: every statement below reflects code that EXISTS and was source-verified (WP02 code review + WP06/WP07 stub-assisted orchestration smoke in the win development domain). Environment-level and runtime-level claims for Rocky 9.6 are NOT VERIFIED until WP08 (taskbook §2.8 three-layer separation). Supersedes `WORKFLOW-CONTRACT-v1.0-candidate.md` (branch `e6544eb`); see Revision History.
+Ships with CotuAmplicon v1.0.0.
+Reference environment: Rocky Linux 9.6 (single target).
+Contract discipline: every statement below reflects code that EXISTS and was source-verified (development-domain code review plus stub-assisted orchestration tests). The workflow was used in the associated research analysis on the team's Rocky Linux 9.6 environment; this contract does not claim that a separate, formal platform-validation campaign was executed on the target platform as part of this release. Supersedes earlier pre-1.0 contract drafts; see Revision History.
 
 ## 1. Accepted inputs
 
@@ -42,15 +40,15 @@ Single-end usage: the divide step alone also accepts one pre-merged FASTQ (`divi
 | cluster | identity / minsize / topn / strand | 0.97 / 5 / 1 / both | consensus_pick.py | `--identity --minsize --topn --strand` |
 | curation | min_length / max_n_fraction | 80 / 0.05 | curation_flags.py | `--min-length --max-n-frac` |
 
-Unknown keys in a section → `[WARN]` + ignore (divide) or inert extra (harmless for other consumers). Threshold values are PI-controlled scientific parameters (WP09 guard): this program changes none.
+Unknown keys in a section → `[WARN]` + ignore (divide) or inert extra (harmless for other consumers). Threshold values are owner-controlled scientific parameters (release guard): this contract changes none.
 
 ## 4. Stage order (main pipeline `bash workflow/run_pipeline.sh …`)
 
 Single unit (`--r1/--r2`):
 
 ```
-0a input validation (pre-flight; zero-change refusal)          [F-RP-2]
-0b run-record guard (§8: completed run → refusal)              [WP07]
+0a input validation (pre-flight; zero-change refusal)
+0b run-record guard (§8: completed run → refusal)
 0c environment gate      workflow/00_check_env.sh  (tiers §7)   hard fail on required-missing
 1  QC                  workflow/01_qc.sh         fastqc ×R1,R2; multiqc optional best-effort
 2  Merge               workflow/02_merge.sh      flash2 (fallback flash); empty-merge detected
@@ -58,7 +56,7 @@ Single unit (`--r1/--r2`):
 4  Divide              scripts/divide_amplicons.py   primer window + barcode assignment (§2)
 5  Consensus           scripts/consensus_pick.py input: divided/BARCODE-GENE
 6  Curation flags      scripts/curation_flags.py length/N/gap flagging of top consensus
-7  Output manifest + run summary + RUN_COMPLETED marker        [WP07]
+7  Output manifest + run summary + RUN_COMPLETED marker
 ```
 
 Multi-lane (repeat `--lane NAME:R1:R2`): stages 1–4 run PER LANE (stage names are suffixed `.<NAME>` in the status table), then pooling, then consensus/curation ONCE on the pool:
@@ -99,7 +97,7 @@ consensus/<base>.cons.fasta|.cons.min.fasta|.top.fasta; consensus_summary.tsv
 reports/curation_flags.tsv
 ```
 
-Run record (WP07), under `--outdir/run_record/` — written EVERY run, never silently overwritten (§8):
+Run record, under `--outdir/run_record/` — written EVERY run, never silently overwritten (§8):
 
 ```
 input_manifest.tsv      every input file: path, bytes, sha256
@@ -108,7 +106,7 @@ software_versions.txt   platform, python, module versions, tool versions at run 
 command.txt             FULL original command line (captured before parsing)
 <stage>.log             per-stage stdout+stderr (the run record is always fresh: a new or completely empty --outdir is enforced)
 stage_status.tsv        stage, start_utc, end_utc, exit_code (one row per stage)
-output_manifest.tsv     every regular output file EXCEPT run_record/* and the actively written logs/pipeline.log: path, bytes, sha256 (pipeline.log is an execution log — explicitly outside the immutable checksum scope, R1-WP03)
+output_manifest.tsv     every regular output file EXCEPT run_record/* and the actively written logs/pipeline.log: path, bytes, sha256 (pipeline.log is an execution log — explicitly outside the immutable checksum scope)
 run_summary.txt         mode, lanes, consensus input, stage table, divide funnel, pool counts
 RUN_COMPLETED           completion marker with UTC timestamp (written last)
 ```
@@ -126,7 +124,7 @@ RUN_COMPLETED           completion marker with UTC timestamp (written last)
 Pipeline runs `set -euo pipefail` and wraps every stage in a runner that captures the stage exit code, records it in `stage_status.tsv`, prints `[ERROR] stage '<name>' failed (exit N). Full log: …` and exits with the SAME code N (taskbook §2 requirement: error codes preserved, not masked).
 
 - Pre-flight: mode exclusion violation, malformed `--lane` or lane-name policy violation or duplicate lane names (validated via `scripts/validate_identifier.py`, the single source), invalid sample/gene identifiers or composite output-filename collisions in the tables (same shared validator), missing/unreadable input or config → `[ERROR]` per problem, exit 1, NOTHING created (no `--outdir` is created at all on refusal — verified zero-change).
-- New-directory guard (R1-WP02): `--outdir` containing ANY file or subdirectory — including any `run_record/`, completed OR interrupted — → explicit refusal with guidance, exit 1, zero changes. Accepted: non-existing or completely empty `--outdir`.
+- New-directory guard: `--outdir` containing ANY file or subdirectory — including any `run_record/`, completed OR interrupted — → explicit refusal with guidance, exit 1, zero changes. Accepted: non-existing or completely empty `--outdir`.
 - Environment gate: missing required (python, fastqc, vsearch, flash2|flash) or required python module (regex, Bio, yaml) → `[ERROR]` list + conda fix suggestion, exit 1 BEFORE compute. Optional (multiqc, mafft) and manual-downstream (blastn/makeblastdb) → `[WARN]`, run proceeds.
 - Empty merge (merger exit 0, no extendedFrags content) → explicit `[ERROR]` + hint, exit 1.
 - Divide with non-empty `divided/` without `--force` → fatal refusal listing contents, nothing touched.
@@ -137,19 +135,19 @@ Pipeline runs `set -euo pipefail` and wraps every stage in a runner that capture
 
 ## 8. Re-run behavior
 
-- **One invocation = one output directory (R1-WP02).** Every pipeline invocation must use a NEW (or completely empty) `--outdir`. Re-using a directory that holds ANY content — a completed run, an interrupted run, or arbitrary files — is REFUSED before anything is created or modified (see §7).
+- **One invocation = one output directory.** Every pipeline invocation must use a NEW (or completely empty) `--outdir`. Re-using a directory that holds ANY content — a completed run, an interrupted run, or arbitrary files — is REFUSED before anything is created or modified (see §7).
 - An interrupted run is preserved as an immutable execution record. To repeat the analysis, use a new output directory. The previous run directory must not be reused or automatically cleaned. (There is deliberately NO in-place resume and NO automatic cleanup in V1; the former `.retry` appendage policy is removed.)
 - The A1-protected object inside a SINGLE run is **`divided/`** (refuse, or `--force` manifest-verified quarantine-before-replacement) — this applies to divide being invoked directly on that run's layout, not to pipeline re-entry. Pooling is generation-safe with quarantine (B5): a pre-existing pool generation is MOVED into `.pool-quarantine/` before the new one activates.
 - `--force` NEVER deletes anything: superseded generations live under `.divide-quarantine/` / `.pool-quarantine/` until the USER cleans them explicitly.
 
 ## 9. Planned, NOT operational (must never be documented as usable until verified at the claimed layer)
 
-- Runtime behavior on Rocky Linux 9.6 — NOT VERIFIED (WP08): all claims in this contract are source-level (and win-development-domain stub/venv orchestration subset) until the real-data end-to-end run.
-- The joint solvability of the `envs/cotu_amplicon_rocky96.yml` pins (LOCK procedure output) — NOT VERIFIED until WP08 (existence of every pin per channel IS evidenced, WP04).
-- Domain boundary recorded in WP02: `consensus_pick.py` executes vsearch/sed via shell-free subprocess lists; real execution of that chain requires the Linux target domain (extensionless shebang stubs are not executable via win `subprocess`); win-domain verification is the monkeypatch list-equivalence unit (4 commands verbatim).
+- No separate formal platform-validation campaign on Rocky Linux 9.6 is claimed by this release: the claims in this contract are source-level (plus development-domain stub/venv orchestration tests). The workflow was used in the associated research analysis on the team's Rocky Linux 9.6 environment; that research use is not an executed validation campaign and must not be cited as one.
+- The joint solvability of the `envs/cotu_amplicon_rocky96.yml` pins (LOCK procedure output) was not independently re-verified by a validation campaign in this release (existence of every pin per channel IS evidenced in the development domain).
+- Domain boundary: `consensus_pick.py` executes vsearch/sed via shell-free subprocess lists; real execution of that chain requires the Linux target domain (extensionless shebang stubs are not executable via win `subprocess`); win-domain verification is the monkeypatch list-equivalence unit (4 commands verbatim).
 - The `BARCODE`-style literal directory names are contractual (renaming is a breaking change for pool_union/consensus and accepted B5 tests).
 
-## 10. Explicit non-scope (taskbook §9)
+## 10. Explicit non-scope
 
 Windows/macOS/Ubuntu behavior, multi-platform CI, containers, automatic biological interpretation, BLAST modules in the automated flow, and universal HPC compatibility are NOT part of this contract.
 
@@ -157,7 +155,7 @@ Windows/macOS/Ubuntu behavior, multi-platform CI, containers, automatic biologic
 
 | Version | Basis | Changes |
 |---|---|---|
-| v1.0-candidate | WP03 @ branch post-`f05edae` | First contract: single-unit pipeline, 8 elements, §9 listed multi-lane wiring and run records as planned. |
-| v1.1-candidate | WP06/WP07 @ `0d9679c` | `--lane NAME:R1:R2` multi-lane mode with per-lane layout + zero-change pool_union.sh wiring (input contract matched exactly, pooling NOT re-implemented); run_record structure (9 elements) incl. command.txt full-argv capture fix; completed-run refusal + interrupted-run `.retry` policy; stage-exit-code propagation wording; failure-condition updates; §9 reduced to runtime/LOCK/domain items. Source-level verification evidence: WP06/WP07 reports (project directory), stub-assisted smoke (10 lane stages + 05_pool exit 0, pooled union byte-verified; 6 governance refusal tests; single-mode regression). |
-| v1.2-candidate | R1-WP01/R1-WP02 @ branch `v1-rocky96-r1-bounded-correction` | R1 bounded correction (document filename kept at v1.1-candidate to preserve inbound links; this row carries the version): §7 pre-flight extended with identifier/lane validation via the new single-source module `scripts/validate_identifier.py`; §8 REPLACED — one-invocation-one-new-output-directory policy, interrupted runs are immutable execution records (in-place resume and `.retry` appendage REMOVED, automatic cleanup explicitly out of scope); run-record metadata files written via temp-file + atomic rename; §5 output-manifest scope made precise (R1-WP03): covers every regular output file EXCEPT `run_record/*` and the actively written `logs/pipeline.log` (execution log, outside the immutable checksum scope; TSV columns unchanged). Evidence: R1-WP01 report (15/15 incl. zero-change tree proofs), R1-WP02 report (11/11 synthetic interrupted-run matrix), R1-WP03 report (before-fix pipeline.log mismatch reproduced + after-fix independent recomputation all-green on a completed win-host run); lock procedure re-unified onto the standard Miniforge+`conda` toolchain (R1-WP04: `conda list --name … --explicit` exported via temp file + single atomic rename, `conda create -y --name … --file` explicit no-solve reconstruction — syntax verified against the current conda CLI documentation; `micromamba` removed from every supported-path document; pins, channels and the vsearch 2.28.1 hard anchor untouched; actual lock generation and clean reconstruction remain WP08) — all reports live in the R1 project directory. |
-| v1.2-candidate (R1-BC01) | R1-BC01 @ branch `v1-rocky96-r1-bc01` (from `2b03a78`) | Bounded documentation correction, NO behavior change: title brought into agreement with the content version the v1.2 row already carries (filename kept for inbound links; note added under title); header lineage stamp updated (was `v1-rocky96` @ `0d9679c`); §1 `--outdir` rule aligned verbatim with the implemented R1-WP02 policy (retired pre-created-skeleton wording removed); §7 pre-flight phrase rephrased away from the retired skeleton concept (same verified zero-change fact). §7/§8 already implemented the policy — unchanged; all other sections untouched. Evidence: R1-BC01 QA report + full-repo sweep for stale-policy residue. |
+| v1.0 | pre-release development | First contract: single-unit pipeline, 8 elements; multi-lane wiring and run records listed as planned, not yet contractible. |
+| v1.1 | release-engineering wave | `--lane NAME:R1:R2` multi-lane mode with per-lane layout; zero-change wiring of the generation-safe pooling tool (input contract matched exactly; pooling NOT re-implemented); run_record structure (9 elements) incl. command.txt full-argv capture fix; completed-run refusal and interrupted-run handling; stage-exit-code propagation wording; §9 reduced to runtime/LOCK/domain items. |
+| v1.2 | bounded corrections, no behavior change | §7 pre-flight extended with identifier/lane validation via the single-source module `scripts/validate_identifier.py`; §8 REPLACED — one-invocation-one-new-output-directory policy, interrupted runs are immutable execution records (in-place resume removed; automatic cleanup explicitly out of scope); run-record metadata files written via temp-file + atomic rename; §5 output-manifest scope made precise: covers every regular output file EXCEPT `run_record/*` and the actively written `logs/pipeline.log` (execution log, outside the immutable checksum scope; TSV columns unchanged); LOCK procedure re-unified onto the standard Miniforge+`conda` toolchain (`conda list --name … --explicit` exported via temp file + single atomic rename; `conda create -y --name … --file` explicit no-solve reconstruction; syntax verified against the current conda CLI documentation; alternative package managers removed from every supported-path document; pins, channels and the vsearch 2.28.1 hard anchor untouched). |
+| v1.2 (public edition) | shipped with v1.0.0 | Document promoted into the public documentation set: filename renamed to match its content version; candidate status wording removed; revision history restated in public terms (change content fully preserved; internal task/branch/commit identifiers removed). Contract substance unchanged. |
